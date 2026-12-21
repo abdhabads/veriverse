@@ -41,7 +41,7 @@ const sections = [
   {
     title: "7. Cookies and device data",
     body:
-      "VeriVerse may use essential cookies or local session data to keep the product secure and operational. We may also collect basic technical information such as browser type, device details, and activity logs to troubleshoot errors, reduce abuse, and improve service quality.",
+      "VeriVerse may use essential cookies or local session data to keep the product secure and operational. We may also collect basic technical information such as browser type, device details, and activity logs to troubleshoot errors, reduce abuse, and improve service quality. We use Vercel Web Analytics to count visits and understand which pages are used. It records information such as the page visited, referring site, approximate location, browser, and device type, without using third-party cookies. We remove search terms and other details from page addresses before they are sent.",
   },
   {
     title: "8. Changes to this policy",
