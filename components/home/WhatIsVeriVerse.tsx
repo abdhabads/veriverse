@@ -10,16 +10,13 @@ export default function WhatIsVeriVerse() {
           automatically, transparently, and in public.
         </h2>
         <p className="mx-auto max-w-2xl text-[15px] leading-relaxed text-gray-600">
-          VeriVerse isn&apos;t a fact-checking tool you visit to look something up.
+          VeriVerse is more than a tool for looking something up.
           It&apos;s a place to post, browse, and discuss claims the way you would on
           any social feed — except every post carries a transparent trust verdict,
           sources are attached directly to the claim, and the people whose posts
           consistently hold up build a visible reputation for it. It&apos;s built to
           catch the kind of misinformation that current platforms miss: claims that
           sound calm and credible but are directly contradicted by the evidence.
-          Independent research found that <strong>42.3% of health content</strong> on
-          a major platform fell into exactly this category — content that passed
-          every automated filter while still being false.
         </p>
       </div>
 
