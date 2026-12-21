@@ -7,37 +7,31 @@ const REASONS = [
     icon: "📝",
     title: "Post claims and get a real answer",
     body: "Share something you saw, heard, or wondered about — and watch it get checked against live evidence in real time, not just guessed at.",
-    live: true,
   },
   {
     icon: "🗳️",
     title: "Vote, and build a reputation for being right",
     body: "Endorse or oppose claims. Your voting weight grows as your track record for accuracy does — reliable voices carry more influence over time.",
-    live: true,
   },
   {
     icon: "🧭",
     title: "Browse a feed you can actually trust",
     body: "Filter by verdict, sort by evidence strength, and see exactly why a claim was flagged — every source is one click away.",
-    live: true,
   },
   {
     icon: "🤝",
     title: "Follow people who consistently get it right",
-    body: "Build a network around accuracy, not just opinion. Follow back and forth to become verified friends on the platform.",
-    live: false,
+    body: "Build a network around accuracy, not just opinion. Follow the people whose claims hold up.",
   },
   {
     icon: "💬",
-    title: "Message your friends directly",
-    body: "Once you're friends, take the conversation private — separate from the public, evidence-checked feed.",
-    live: false,
+    title: "Message other members directly",
+    body: "Take a conversation private — separate from the public, evidence-checked feed.",
   },
   {
     icon: "🎁",
-    title: "Invite people, earn reputation",
-    body: "When someone you invite becomes a genuinely active, accurate voter, you both get a reputation boost — not just for signing up, for actually contributing.",
-    live: false,
+    title: "Invite people, earn recognition",
+    body: "When people you invite join in and post, you work towards Community Builder recognition — not just for sign-ups, for people who actually contribute.",
   },
 ];
 
@@ -61,19 +55,11 @@ export default function WhyRegister() {
         {REASONS.map((r) => (
           <div
             key={r.title}
-            className="relative rounded-2xl border p-6"
+            className="rounded-2xl border p-6"
             style={{ background: "#FAF6EE", borderColor: "#E4E0D4" }}
           >
-            {!r.live && (
-              <span
-                className="absolute right-4 top-4 rounded-full px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide"
-                style={{ background: "#F1E4C7", color: "#8A6D2F" }}
-              >
-                Coming soon
-              </span>
-            )}
             <div className="mb-3 text-2xl">{r.icon}</div>
-            <h3 className="mb-1.5 pr-16 text-sm font-bold" style={{ color: "#0D1B2A" }}>
+            <h3 className="mb-1.5 text-sm font-bold" style={{ color: "#0D1B2A" }}>
               {r.title}
             </h3>
             <p className="text-xs leading-relaxed text-gray-500">{r.body}</p>
