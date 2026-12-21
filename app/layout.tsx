@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata } from "next";
 import { DM_Sans, Space_Grotesk } from "next/font/google";
 import AppShell from "@/components/shell/AppShell";
+import SiteAnalytics from "@/components/SiteAnalytics";
 import { SITE_ORIGIN } from "@/lib/siteConfig";
 
 const bodyFont = DM_Sans({
@@ -53,6 +54,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${bodyFont.variable} ${displayFont.variable}`}>
         <AppShell>{children}</AppShell>
+        <SiteAnalytics />
       </body>
     </html>
   );
