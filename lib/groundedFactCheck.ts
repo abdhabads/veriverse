@@ -192,8 +192,10 @@ Rules:
 
 export async function runGroundedFactCheck(
   content: string,
-  // Sites the search must not use. Only the accuracy test sets this, to stop
-  // VeriVerse reading the answer from the fact-check it is scored against.
+  // Sites to leave out of the sources. Only the accuracy test sets this. The
+  // search itself can still read them, because the model in use does not
+  // support blocking sites, so callers must not trust the reported stances
+  // without checking the remaining pages.
   options: { blockedDomains?: readonly string[] } = {}
 ): Promise<GroundingResult> {
   const blocked = new Set(options.blockedDomains ?? []);
@@ -217,15 +219,10 @@ export async function runGroundedFactCheck(
     model,
     include: ["web_search_call.action.sources"],
     tools: [
-      blocked.size > 0
-        ? // Only the newer tool can block sites. The library's types do not
-          // list blocked_domains yet.
-          ({
-            type: "web_search",
-            search_context_size: "high",
-            filters: { blocked_domains: Array.from(blocked) },
-          } as { type: "web_search" })
-        : { type: "web_search_preview", search_context_size: "high" },
+      {
+        type: "web_search_preview",
+        search_context_size: "high",
+      },
     ],
     input: [
       { role: "system", content: RESEARCH_SYSTEM_PROMPT },

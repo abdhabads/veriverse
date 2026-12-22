@@ -5,9 +5,9 @@ Compares VeriVerse's verdicts with verdicts that human fact-checkers have alread
 ## Two ways of testing
 
 - **Normal (`open`)**: all sources allowed, as people use the site.
-- **Hard (`blocked`)**: known fact-checkers and the original publisher are blocked. Otherwise VeriVerse could find the original fact-check and copy its answer. Other sites that republish a fact-check can still slip through.
+- **Hard (`blocked`)**: known fact-checkers and the original publisher are left out. Otherwise VeriVerse could find the original fact-check and copy its answer.
 
-The hard test uses OpenAI's newer `web_search` tool, because only that one can block sites. The normal test uses the same tool as the live site.
+The AI model in use cannot stop its search from reading a site. So the hard test removes those sites afterwards, then counts only sources whose own page was opened and gave an exact quote for or against the claim. This makes it stricter than the live site, because pages that cannot be opened do not count. Two leaks remain: other sites that republish a fact-check, and the search choosing pages after reading one.
 
 ## How verdicts are compared
 
