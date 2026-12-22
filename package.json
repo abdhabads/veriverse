@@ -35,7 +35,8 @@
     "postcss": "^8.5.23",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "tldts": "^7.6.10"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",

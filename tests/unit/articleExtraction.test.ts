@@ -99,3 +99,22 @@ describe("extractArticleContent - empty/malformed input", () => {
     expect(() => extractArticleContent("not even html at all")).not.toThrow();
   });
 });
+
+describe("choosing the main content", () => {
+  const story = "This sentence belongs to the real story on the page. ".repeat(10);
+
+  it("skips short teaser articles that come before the story", () => {
+    const { text } = extractArticleContent(
+      `<body><article>Related: a short teaser</article><article><p>${story}</p></article></body>`
+    );
+    expect(text).toContain("real story");
+    expect(text).not.toContain("teaser");
+  });
+
+  it("falls back to the body when article and main are nearly empty", () => {
+    const { text } = extractArticleContent(
+      `<body><article>Teaser</article><main></main><div>${story}</div></body>`
+    );
+    expect(text).toContain("real story");
+  });
+});

@@ -27,17 +27,33 @@ export type ArticleExtractionResult = {
   text: string;
 };
 
+// Below this, an element is a teaser or an empty shell, not the page's content.
+const MIN_CONTENT_LENGTH = 200;
+
+function textLength(element: HTMLElement): number {
+  return element.textContent.replace(/\s+/g, " ").trim().length;
+}
+
 function findContentRoot(root: HTMLElement): HTMLElement {
   // Conservative preference order per the P5.2 spec: article, then main,
   // then whatever body text remains after stripping chrome - never a
   // bespoke "readability" heuristic that could quietly latch onto the
   // wrong section of an unfamiliar page's markup.
-  return (
-    root.querySelector("article") ||
-    root.querySelector("main") ||
-    root.querySelector("body") ||
-    root
+  //
+  // News pages often put short "related story" teasers in <article> tags
+  // before the story itself, so the longest one is used, and an element with
+  // almost no text gives way to the next choice.
+  const longestArticle = root
+    .querySelectorAll("article")
+    .reduce<HTMLElement | null>(
+      (best, article) => (!best || textLength(article) > textLength(best) ? article : best),
+      null
+    );
+  const choices = [longestArticle, root.querySelector("main"), root.querySelector("body")].filter(
+    (element): element is HTMLElement => element !== null
   );
+
+  return choices.find((element) => textLength(element) >= MIN_CONTENT_LENGTH) ?? choices[0] ?? root;
 }
 
 export function extractArticleContent(

@@ -1,3 +1,5 @@
+import { getDomain } from "tldts";
+
 // Deterministic, conservative independence model for Sprint 1.
 //
 // "10 URLs is not 10 independent sources" - if ten sites republish the same
@@ -10,11 +12,9 @@
 // independence can't be established, this stays conservative rather than
 // inventing certainty either way.
 //
-// Known limitation: grouping is by full hostname, not a resolved
-// registrable domain (eTLD+1). Two subdomains of the same publisher (e.g.
-// "news.example.com" and "blog.example.com") will NOT be merged by this
-// version. That under-merges rather than over-merges, which is the safer
-// direction for a heuristic whose job is to avoid overcounting confirmations.
+// Grouping is by registrable domain, so methods.cochrane.org and cochrane.org
+// are one publisher. The Public Suffix List keeps separate bodies under a
+// shared ending apart, such as ncdc.gov.ng and nafdac.gov.ng.
 
 const TRACKING_PARAM_PREFIXES = ["utm_", "fbclid", "gclid", "mc_", "ref", "igshid"];
 
@@ -44,7 +44,8 @@ export function computeCanonicalUrl(rawUrl: string): string {
 }
 
 export function normalizeDomainForGrouping(domain: string): string {
-  return (domain || "").toLowerCase().trim().replace(/^www\./, "");
+  const host = (domain || "").toLowerCase().trim().replace(/^www\./, "");
+  return getDomain(host, { allowPrivateDomains: true }) ?? host;
 }
 
 export type IndependenceGroupingInput = {

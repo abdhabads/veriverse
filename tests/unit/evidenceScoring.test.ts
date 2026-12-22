@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assessSourceAuthority, classifySourceType, SourceType } from "@/lib/sourceAuthority";
 import { summarizeGroundingSources } from "@/lib/groundingMetrics";
+import { computeIndependenceGroups, countDistinctGroups } from "@/lib/sourceIndependence";
 import { computeTrustAssessmentFromEvidence, EvidenceRow } from "@/lib/trustAssessment";
 
 const DOMAIN: Record<SourceType, string> = {
@@ -54,6 +55,24 @@ describe("source recognition", () => {
     ["nairaland.com", "user_generated"],
   ])("classifies %s as %s", (domain, expected) => {
     expect(classifySourceType(domain)).toBe(expected);
+  });
+});
+
+describe("source independence", () => {
+  const publishers = (...domains: string[]) =>
+    countDistinctGroups(
+      computeIndependenceGroups(domains.map((domain) => ({ domain, evidenceHash: null })))
+    );
+
+  it("treats sections of one site as one publisher", () => {
+    expect(publishers("cochrane.org", "methods.cochrane.org", "www.cochrane.org")).toBe(1);
+    expect(publishers("thecable.ng", "factcheck.thecable.ng")).toBe(1);
+  });
+
+  it("keeps separate bodies under a shared ending apart", () => {
+    expect(publishers("ncdc.gov.ng", "nafdac.gov.ng")).toBe(2);
+    expect(publishers("buk.edu.ng", "unilag.edu.ng")).toBe(2);
+    expect(publishers("bbc.co.uk", "ofcom.org.uk")).toBe(2);
   });
 });
 
