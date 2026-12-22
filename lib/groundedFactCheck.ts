@@ -1,6 +1,7 @@
 import { getOpenAIClient } from "@/lib/openai";
 import { normalizeForQuoteMatch, truncateAtSentence } from "@/lib/textUtils";
 import { logEvent } from "@/lib/logger";
+import { matchesDomainOrSuffix } from "@/lib/sourceAuthority";
 import type { EvidenceCandidate } from "@/lib/evidencePersistence";
 
 export type GroundingSource = {
@@ -190,8 +191,13 @@ Rules:
 `.trim();
 
 export async function runGroundedFactCheck(
-  content: string
+  content: string,
+  // Sites the search must not use. Only the accuracy test sets this, to stop
+  // VeriVerse reading the answer from the fact-check it is scored against.
+  options: { blockedDomains?: readonly string[] } = {}
 ): Promise<GroundingResult> {
+  const blocked = new Set(options.blockedDomains ?? []);
+  const isAllowed = (url: string) => !matchesDomainOrSuffix(extractDomain(url), blocked);
   const client = getOpenAIClient();
   const model = process.env.OPENAI_TEXT_MODEL;
 
@@ -211,10 +217,15 @@ export async function runGroundedFactCheck(
     model,
     include: ["web_search_call.action.sources"],
     tools: [
-      {
-        type: "web_search_preview",
-        search_context_size: "high",
-      },
+      blocked.size > 0
+        ? // Only the newer tool can block sites. The library's types do not
+          // list blocked_domains yet.
+          ({
+            type: "web_search",
+            search_context_size: "high",
+            filters: { blocked_domains: Array.from(blocked) },
+          } as { type: "web_search" })
+        : { type: "web_search_preview", search_context_size: "high" },
     ],
     input: [
       { role: "system", content: RESEARCH_SYSTEM_PROMPT },
@@ -254,7 +265,7 @@ export async function runGroundedFactCheck(
   const mappedSources: Array<{ source: GroundingSource; candidate: EvidenceCandidate }> =
     Array.isArray(parsed.groundingSources)
       ? parsed.groundingSources
-          .filter((item: any) => item && typeof item.url === "string")
+          .filter((item: any) => item && typeof item.url === "string" && isAllowed(item.url))
           .slice(0, 5)
           .map((item: any) => {
             const stance: GroundingSource["stance"] = [
@@ -352,7 +363,7 @@ export async function runGroundedFactCheck(
     groundingSources: mappedSources.map((entry) => entry.source),
     evidenceCandidates: mappedSources.map((entry) => entry.candidate),
     evidenceRiskAdjustment,
-    consultedUrls: collectConsultedUrls((searchResponse as any).output),
+    consultedUrls: collectConsultedUrls((searchResponse as any).output).filter(isAllowed),
     raw: { research: researchText, formatted: parsed },
   };
 }

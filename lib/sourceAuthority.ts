@@ -61,7 +61,7 @@ const GOVERNMENT_DOMAINS = new Set([
 // yearly: a member that leaves the list should leave this one too.
 // Only sites whose main work is fact-checking belong here. News outlets with
 // a fact-check desk (TheCable, Reuters, AP) stay under journalism.
-const FACT_CHECKER_DOMAINS = new Set([
+export const FACT_CHECKER_DOMAINS: ReadonlySet<string> = new Set([
   "africacheck.org",
   "factcheckhub.com",
   "ghanafact.com",
@@ -188,7 +188,7 @@ const USER_GENERATED_DOMAINS = new Set([
   "wordpress.com",
 ]);
 
-function matchesDomainOrSuffix(domain: string, set: Set<string>): boolean {
+export function matchesDomainOrSuffix(domain: string, set: ReadonlySet<string>): boolean {
   if (set.has(domain)) return true;
   for (const known of set) {
     if (domain.endsWith(`.${known}`)) return true;
