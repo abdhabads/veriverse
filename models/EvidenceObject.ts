@@ -75,6 +75,7 @@ const EvidenceObjectSchema = new Schema(
       enum: [
         "government",
         "academic",
+        "fact_checker",
         "institutional",
         "journalistic",
         "user_generated",

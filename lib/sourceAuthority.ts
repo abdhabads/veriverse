@@ -14,6 +14,7 @@
 export type SourceType =
   | "government"
   | "academic"
+  | "fact_checker"
   | "institutional"
   | "journalistic"
   | "user_generated"
@@ -31,6 +32,7 @@ export type SourceAuthorityAssessment = {
 const AUTHORITY_BY_SOURCE_TYPE: Record<SourceType, number> = {
   government: 0.9,
   academic: 0.9,
+  fact_checker: 0.75,
   institutional: 0.7,
   journalistic: 0.6,
   user_generated: 0.2,
@@ -45,7 +47,35 @@ const GOVERNMENT_TLD_PATTERN = /\.(gov|mil)(\.[a-z]{2})?$/i;
 // dot before "gov" (i.e. a subdomain), which the bare registrable domain
 // doesn't have. Found via Sprint 5.5's authority diagnostic
 // (tests/benchmark/vvb-mini/sprint5.5-diagnostic-report.md, section 1).
-const GOVERNMENT_DOMAINS = new Set(["europa.eu", "gov.uk"]);
+const GOVERNMENT_DOMAINS = new Set([
+  "europa.eu",
+  "gov.uk",
+  // Nigeria's electoral commission, which does not use a .gov.ng address.
+  "inecnigeria.org",
+]);
+
+// Fact-checkers listed by the International Fact-Checking Network (IFCN),
+// which reviews members for non-partisanship and for open sources, funding,
+// methods and corrections. Checked against
+// https://ifcncodeofprinciples.poynter.org/signatories on 2026-12-22. Recheck
+// yearly: a member that leaves the list should leave this one too.
+// Only sites whose main work is fact-checking belong here. News outlets with
+// a fact-check desk (TheCable, Reuters, AP) stay under journalism.
+const FACT_CHECKER_DOMAINS = new Set([
+  "africacheck.org",
+  "factcheckhub.com",
+  "ghanafact.com",
+  "pesacheck.org",
+  "factcheck.afp.com",
+  "fullfact.org",
+  "factcheck.org",
+  "politifact.com",
+  "snopes.com",
+  "leadstories.com",
+  // Listed as "in renewal" on the date above.
+  "dubawa.org",
+  "factcheckafrica.net",
+]);
 
 // Academic institutions and major peer-reviewed / clinical publishers.
 const ACADEMIC_TLD_PATTERN = /\.(edu|ac)(\.[a-z]{2})?$/i;
@@ -90,6 +120,13 @@ const INSTITUTIONAL_DOMAINS = new Set([
   "aad.org",
   "orthoinfo.org",
   "vascular.org",
+  // Intergovernmental bodies that publish the data behind many African
+  // health, economic and development claims.
+  "africacdc.org",
+  "au.int",
+  "ecowas.int",
+  "worldbank.org",
+  "imf.org",
 ]);
 
 // Well-known journalistic/editorial outlets. Deliberately a curated list,
@@ -122,6 +159,15 @@ const JOURNALISTIC_DOMAINS = new Set([
   "theatlantic.com",
   "scientificamerican.com",
   "thisdaylive.com",
+  // National Nigerian news organisations with named editorial teams. Being
+  // listed says "professional newsroom", not "unbiased" or "always right".
+  "punchng.com",
+  "dailytrust.com",
+  "guardian.ng",
+  "vanguardngr.com",
+  "businessday.ng",
+  "arise.tv",
+  "icirnigeria.org",
 ]);
 
 const USER_GENERATED_DOMAINS = new Set([
@@ -136,6 +182,10 @@ const USER_GENERATED_DOMAINS = new Set([
   "youtube.com",
   "blogspot.com",
   "substack.com",
+  "nairaland.com",
+  "threads.net",
+  "t.me",
+  "wordpress.com",
 ]);
 
 function matchesDomainOrSuffix(domain: string, set: Set<string>): boolean {
@@ -162,6 +212,11 @@ export function classifySourceType(domain: string): SourceType {
     matchesDomainOrSuffix(normalized, ACADEMIC_DOMAINS)
   ) {
     return "academic";
+  }
+
+  // Before journalism, so factcheck.afp.com is not read as plain afp.com.
+  if (matchesDomainOrSuffix(normalized, FACT_CHECKER_DOMAINS)) {
+    return "fact_checker";
   }
 
   if (matchesDomainOrSuffix(normalized, INSTITUTIONAL_DOMAINS)) {

@@ -13,13 +13,13 @@ import {
   ClaimContradictionStrengthResult,
 } from "@/lib/contradictionStrength";
 import { assessVerificationConfidence, VerificationConfidenceResult } from "@/lib/verificationConfidence";
-import { countDistinctGroups } from "@/lib/sourceIndependence";
+import { computeIndependenceGroups, countDistinctGroups } from "@/lib/sourceIndependence";
 import { TemporalScope } from "@/lib/claimNormalization";
 
 // Bump this whenever the scoring logic in evidenceStrength.ts /
 // contradictionStrength.ts / verificationConfidence.ts changes meaningfully -
 // see models/TrustAssessment.ts's header on why (Phase 8 reproducibility).
-export const TRUST_ASSESSMENT_MODEL_VERSION = "trust-assessment-v1";
+export const TRUST_ASSESSMENT_MODEL_VERSION = "trust-assessment-v2";
 
 export type AssessmentBand =
   | "well_supported"
@@ -66,15 +66,24 @@ export type EvidenceRow = EvidenceStrengthInput & { id: string };
 
 export async function loadEvidenceForClaim(claimId: string): Promise<EvidenceRow[]> {
   const docs = await EvidenceObject.find({ claimId }).select(
-    "stance authorityScore relevanceScore stanceConfidence independenceGroup sourceType publishedAt evidenceText"
+    "stance authorityScore relevanceScore stanceConfidence domain evidenceHash sourceType publishedAt evidenceText"
   );
-  return docs.map((doc: any) => ({
+  // Stored group labels are only comparable within one search ("group-0" in
+  // two searches are unrelated), so groups are worked out again across all of
+  // the claim's evidence.
+  const groups = computeIndependenceGroups(
+    docs.map((doc) => ({
+      domain: doc.domain || String(doc._id),
+      evidenceHash: doc.evidenceHash || null,
+    }))
+  );
+  return docs.map((doc: any, index: number) => ({
     id: String(doc._id),
     stance: doc.stance,
     authorityScore: doc.authorityScore,
     relevanceScore: doc.relevanceScore,
     stanceConfidence: doc.stanceConfidence,
-    independenceGroup: doc.independenceGroup,
+    independenceGroup: groups[index],
     sourceType: doc.sourceType,
     publishedAt: doc.publishedAt,
     evidenceText: doc.evidenceText,
@@ -114,11 +123,6 @@ export function computeTrustAssessmentFromEvidence(
     groundingStatus: items.length > 0 ? "checked" : "insufficient_evidence",
   });
 
-  const groupSizes = new Map<string, number>();
-  for (const item of items) {
-    groupSizes.set(item.independenceGroup, (groupSizes.get(item.independenceGroup) || 0) + 1);
-  }
-
   const supportingEvidenceIds: string[] = [];
   const contradictingEvidenceIds: string[] = [];
   const unresolvedEvidenceIds: string[] = [];
@@ -129,11 +133,7 @@ export function computeTrustAssessmentFromEvidence(
       continue;
     }
     if (item.stance === "contradicts") {
-      const strength = assessEvidenceItemStrength(
-        item,
-        groupSizes.get(item.independenceGroup) || 1,
-        claimContext
-      );
+      const strength = assessEvidenceItemStrength(item, 1, claimContext);
       const tier = classifyContradictionTier(item, strength);
       if (tier === "no_contradiction") {
         unresolvedEvidenceIds.push(item.id);

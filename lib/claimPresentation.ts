@@ -203,6 +203,7 @@ export function getClaimExplanation(input: ClaimExplanationInput): ClaimExplanat
 const SOURCE_TYPE_LABELS: Record<string, string> = {
   government: "Government source",
   academic: "Academic source",
+  fact_checker: "Fact-checker",
   institutional: "Institutional source",
   journalistic: "News source",
   user_generated: "User-generated source",
