@@ -94,7 +94,9 @@ Important trust-related post fields exposed by multiple endpoints include:
 ### `POST /api/password/forgot`
 
 - Access: Public
-- Purpose: begin password-reset flow
+- Purpose: email a single-use reset link that expires in 30 minutes
+- Needs `RESEND_API_KEY`; `EMAIL_FROM` is optional and defaults to `VeriVerse <no-reply@veriverse.io>`
+- Returns `503` in production when email is not configured
 
 ### `POST /api/password/reset`
 

@@ -72,7 +72,7 @@ export default function ForgotPasswordPage() {
             <p className="vv-eyebrow mb-4">Recover access</p>
             <h1 className="vv-title text-3xl mb-2">Forgot your password?</h1>
             <p className="vv-subtitle mb-6">
-              Enter your account email and we will prepare a reset link.
+              Enter your account email and we will email you a reset link.
             </p>
 
             <div>
@@ -95,7 +95,7 @@ export default function ForgotPasswordPage() {
               aria-busy={submitting}
               className="vv-btn-primary w-full mt-6"
             >
-              {submitting ? "Preparing reset..." : "Send Reset Link"}
+              {submitting ? "Sending..." : "Send Reset Link"}
             </button>
 
             {message && <div className="mt-4"><Toast message={message} type={messageType} /></div>}
