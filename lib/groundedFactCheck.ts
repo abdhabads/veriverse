@@ -1,5 +1,5 @@
 import { getOpenAIClient } from "@/lib/openai";
-import { truncateAtSentence } from "@/lib/textUtils";
+import { normalizeForQuoteMatch, truncateAtSentence } from "@/lib/textUtils";
 import { logEvent } from "@/lib/logger";
 import type { EvidenceCandidate } from "@/lib/evidencePersistence";
 
@@ -66,18 +66,6 @@ function extractDomain(url: string): string {
 
 function clampAdjustment(value: number): number {
   return Math.max(-25, Math.min(25, Math.round(value)));
-}
-
-// Smart quotes -> straight quotes, collapsed whitespace. Used to compare a
-// model-returned "quote" against the research text it was supposedly pulled
-// from without false negatives from cosmetic differences in punctuation/
-// line breaks - not to loosen the check into a fuzzy/paraphrase match.
-function normalizeForQuoteMatch(text: string): string {
-  return text
-    .replace(/[‘’‛′]/g, "'")
-    .replace(/[“”‟″]/g, '"')
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 // Verifies a claimed stanceEvidence quote actually occurs in the text the

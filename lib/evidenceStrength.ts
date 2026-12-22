@@ -104,7 +104,7 @@ function jurisdictionFitFor(
   }
   const evidenceJurisdiction = evidenceText ? extractJurisdiction(evidenceText) : null;
   if (!evidenceJurisdiction) {
-    return { fit: 0.8, certain: false, reason: "This source's jurisdiction could not be determined." };
+    return { fit: 0.9, certain: false, reason: "This source's jurisdiction could not be determined." };
   }
   return evidenceJurisdiction === claimJurisdiction
     ? { fit: 1, certain: true, reason: "Matches the claim's jurisdiction." }
