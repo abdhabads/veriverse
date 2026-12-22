@@ -2,7 +2,6 @@ function ExampleCard({
   initials,
   avatarBg,
   username,
-  time,
   category,
   verdictLabel,
   verdictBg,
@@ -18,7 +17,6 @@ function ExampleCard({
   initials: string;
   avatarBg: string;
   username: string;
-  time: string;
   category: string;
   verdictLabel: string;
   verdictBg: string;
@@ -49,7 +47,7 @@ function ExampleCard({
               {username}
             </div>
             <div className="text-xs text-gray-400">
-              {time} · {category}
+              {category}
             </div>
           </div>
         </div>
@@ -87,15 +85,14 @@ export default function LiveExamples() {
           What it looks like
         </p>
         <h2 className="mb-12 text-center text-2xl font-bold leading-snug sm:text-3xl" style={{ color: "#0D1B2A" }}>
-          Real posts, evaluated by the real pipeline.
+          Example posts, with the verdicts you would see.
         </h2>
 
         <div className="grid gap-6 sm:grid-cols-2">
           <ExampleCard
-            initials="JO"
+            initials="EX"
             avatarBg="#1E3A5F"
-            username="james_orion"
-            time="2 hours ago"
+            username="Example post"
             category="Science"
             verdictLabel="✓ Strongly Supported"
             verdictBg="#DEEEDF"
@@ -109,10 +106,9 @@ export default function LiveExamples() {
             evidenceColor="#2C6B3C"
           />
           <ExampleCard
-            initials="TS"
+            initials="EX"
             avatarBg="#6B6B6B"
-            username="tester"
-            time="40 minutes ago"
+            username="Example post"
             category="Space"
             verdictLabel="✕ Contradicted"
             verdictBg="#F8DEDB"
@@ -128,8 +124,8 @@ export default function LiveExamples() {
         </div>
 
         <p className="mt-8 text-center text-sm text-gray-400">
-          Both posts evaluated automatically the moment they were published — no
-          manual lookup required.
+          Illustrative examples. On VeriVerse, posts are evaluated automatically
+          when they are published.
         </p>
       </div>
     </section>
