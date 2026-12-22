@@ -21,6 +21,9 @@ export type GroundingResult = {
   // groundingSources itself is left completely unchanged for backward
   // compatibility with Post/UI code that already consumes it.
   evidenceCandidates: EvidenceCandidate[];
+  // Every page the search consulted, cited or not. lib/sourcePageCheck.ts
+  // opens the best of these to find support or contradiction in them.
+  consultedUrls?: string[];
   raw?: unknown;
 };
 
@@ -77,13 +80,32 @@ function isQuoteVerifiedInText(candidate: string, sourceText: string): boolean {
   return normalizeForQuoteMatch(sourceText).includes(normalizedCandidate);
 }
 
+function collectConsultedUrls(output: unknown): string[] {
+  if (!Array.isArray(output)) return [];
+  const urls = new Set<string>();
+  for (const item of output) {
+    if (item?.type !== "web_search_call") continue;
+    for (const source of item.action?.sources ?? []) {
+      if (typeof source?.url === "string") urls.add(source.url);
+    }
+  }
+  return Array.from(urls);
+}
+
 const RESEARCH_SYSTEM_PROMPT = `
 You are a source-grounded claim checker for a misinformation-aware social platform.
 
 Search the web for trustworthy sources relevant to the user's post, and report
 what you find in plain language with clear citations (title + URL). State
-explicitly whether the sources support, contradict, or don't clearly resolve
-the core claim. Prefer authoritative or broadly trusted sources.
+explicitly whether each source supports, contradicts, or doesn't clearly
+resolve the core claim.
+
+Run more than one search, including one for evidence that the claim is false.
+Aim for five sources from different organisations, even when the answer seems
+obvious. Prefer official bodies, research, recognised fact-checkers and
+established news organisations, including ones from the country the claim is
+about. Prefer ordinary web pages to PDFs. Do not use social media or video
+sites as evidence.
 `.trim();
 
 const FORMAT_SYSTEM_PROMPT = `
@@ -191,6 +213,7 @@ export async function runGroundedFactCheck(
     tools: [
       {
         type: "web_search_preview",
+        search_context_size: "high",
       },
     ],
     input: [
@@ -329,6 +352,7 @@ export async function runGroundedFactCheck(
     groundingSources: mappedSources.map((entry) => entry.source),
     evidenceCandidates: mappedSources.map((entry) => entry.candidate),
     evidenceRiskAdjustment,
+    consultedUrls: collectConsultedUrls((searchResponse as any).output),
     raw: { research: researchText, formatted: parsed },
   };
 }

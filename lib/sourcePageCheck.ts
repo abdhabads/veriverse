@@ -9,11 +9,14 @@ import { fetchPublicHtml } from "@/lib/boundedFetch";
 import type { GroundingResult, GroundingSource } from "@/lib/groundedFactCheck";
 import { logEvent } from "@/lib/logger";
 import { getOpenAIClient } from "@/lib/openai";
+import { assessSourceAuthority } from "@/lib/sourceAuthority";
+import { normalizeDomainForGrouping } from "@/lib/sourceIndependence";
 import { normalizeForQuoteMatch, truncateAtSentence } from "@/lib/textUtils";
 import { withTimeout } from "@/lib/withRetry";
 
 const PAGE_TIMEOUT_MS = 5_000;
 const MODEL_TIMEOUT_MS = 20_000;
+const MAX_SOURCES = 8;
 const MAX_PAGE_TEXT = 60_000;
 const MAX_EXCERPT = 3_000;
 const MIN_PAGE_TEXT = 200;
@@ -32,19 +35,78 @@ type Stance = GroundingSource["stance"];
 export type PageJudgement = { stance: Stance; quote: string | null };
 export type PageExcerpt = { id: number; title: string; excerpt: string };
 
+export type PageRead =
+  | { ok: true; title: string | null; text: string }
+  | { ok: false; reason: string };
+
 export type PageCheckDependencies = {
-  readPage: (url: string) => Promise<string | null>;
+  readPage: (url: string) => Promise<PageRead>;
   judgePages: (claim: string, pages: PageExcerpt[]) => Promise<Map<number, PageJudgement>>;
 };
 
 const isDecisive = (stance: Stance) => stance === "supports" || stance === "contradicts";
 
-async function readPage(url: string): Promise<string | null> {
+async function readPage(url: string): Promise<PageRead> {
   const page = await fetchPublicHtml(url, { timeoutMs: PAGE_TIMEOUT_MS });
-  if (!page.ok) return null;
-  const { text } = extractArticleContent(page.html, MAX_PAGE_TEXT);
+  if (!page.ok) return page;
+  const { title, text } = extractArticleContent(page.html, MAX_PAGE_TEXT);
   // Very short text is usually a cookie wall or a page built by scripts.
-  return text.length >= MIN_PAGE_TEXT ? text : null;
+  return text.length >= MIN_PAGE_TEXT
+    ? { ok: true, title, text }
+    : { ok: false, reason: "too_little_text" };
+}
+
+type Entry = {
+  source: GroundingSource;
+  candidate: GroundingResult["evidenceCandidates"][number];
+  // Consulted by the search but not cited in its report.
+  isExtra: boolean;
+};
+
+// Picks consulted pages from sites not already cited: one per site, most
+// authoritative first, never social media.
+export function selectExtraUrls(consulted: string[], citedDomains: string[], limit: number): string[] {
+  const seen = new Set(citedDomains.map(normalizeDomainForGrouping));
+  const picked: Array<{ url: string; authority: number }> = [];
+
+  for (const url of consulted) {
+    let domain: string;
+    try {
+      domain = normalizeDomainForGrouping(new URL(url).hostname);
+    } catch {
+      continue;
+    }
+    if (seen.has(domain)) continue;
+    const { sourceType, authorityScore } = assessSourceAuthority(domain);
+    if (sourceType === "user_generated") continue;
+    seen.add(domain);
+    picked.push({ url, authority: authorityScore });
+  }
+
+  return picked
+    .sort((a, b) => b.authority - a.authority)
+    .slice(0, Math.max(0, limit))
+    .map((entry) => entry.url);
+}
+
+function toExtraEntry(url: string): Entry {
+  const domain = normalizeDomainForGrouping(new URL(url).hostname);
+  return {
+    source: { title: "", url, domain, stance: "unknown", stanceEvidence: null },
+    candidate: {
+      sourceUrl: url,
+      domain,
+      publishedAt: null,
+      stance: "unknown",
+      stanceConfidence: 0.1,
+      evidenceText: null,
+      evidenceStart: null,
+      evidenceEnd: null,
+      relevanceScore: 0.7,
+      provider: "openai",
+    },
+    isExtra: true,
+  };
 }
 
 function keywords(text: string): Set<string> {
@@ -175,7 +237,6 @@ export async function checkSourcePages(
 ): Promise<GroundingResult> {
   const { groundingSources, evidenceCandidates } = grounding;
   if (
-    groundingSources.length === 0 ||
     evidenceCandidates.length !== groundingSources.length ||
     // The backup search already quotes text it retrieved from the page.
     evidenceCandidates.some((candidate) => candidate.provider !== "openai")
@@ -183,12 +244,35 @@ export async function checkSourcePages(
     return grounding;
   }
 
-  const pageTexts = await Promise.all(
-    groundingSources.map((source) => dependencies.readPage(source.url).catch(() => null))
+  const entries: Entry[] = groundingSources.map((source, id) => ({
+    source,
+    candidate: evidenceCandidates[id],
+    isExtra: false,
+  }));
+  const extraUrls = selectExtraUrls(
+    grounding.consultedUrls ?? [],
+    groundingSources.map((source) => source.domain),
+    MAX_SOURCES - entries.length
   );
-  const pages = pageTexts.flatMap((text, id) =>
-    text
-      ? [{ id, title: groundingSources[id].title, excerpt: selectRelevantExcerpt(text, claim) }]
+  entries.push(...extraUrls.map(toExtraEntry));
+  if (entries.length === 0) return grounding;
+
+  const reads = await Promise.all(
+    entries.map(({ source }) =>
+      dependencies
+        .readPage(source.url)
+        .catch((): PageRead => ({ ok: false, reason: "fetch_failed" }))
+    )
+  );
+  const pages = reads.flatMap((read, id) =>
+    read.ok
+      ? [
+          {
+            id,
+            title: entries[id].source.title || read.title || "",
+            excerpt: selectRelevantExcerpt(read.text, claim),
+          },
+        ]
       : []
   );
 
@@ -209,23 +293,29 @@ export async function checkSourcePages(
 
   let changed = 0;
   let confirmed = 0;
+  let added = 0;
 
-  const checked = groundingSources.map((source, id) => {
-    const candidate = evidenceCandidates[id];
-    const pageText = pageTexts[id];
+  const checked = entries.flatMap(({ source, candidate, isExtra }, id) => {
+    const read = reads[id];
     const judgement = judgements.get(id);
 
     if (
-      pageText &&
+      read.ok &&
       judgement?.quote &&
       isDecisive(judgement.stance) &&
-      isExactQuote(judgement.quote, pageText)
+      isExactQuote(judgement.quote, read.text)
     ) {
       confirmed += 1;
+      if (isExtra) added += 1;
       if (judgement.stance !== source.stance) changed += 1;
       const quote = truncateAtSentence(judgement.quote, MAX_QUOTE_LENGTH);
       return {
-        source: { ...source, stance: judgement.stance, stanceEvidence: quote },
+        source: {
+          ...source,
+          title: source.title || read.title || source.domain,
+          stance: judgement.stance,
+          stanceEvidence: quote,
+        },
         candidate: {
           ...candidate,
           stance: judgement.stance,
@@ -234,6 +324,9 @@ export async function checkSourcePages(
         },
       };
     }
+
+    // The search never cited this page, so it needs a confirmed quote to count.
+    if (isExtra) return [];
 
     // The page was read and does not settle the claim, whatever the search
     // step reported. Otherwise the search step's stance stands, with less
@@ -260,9 +353,14 @@ export async function checkSourcePages(
 
   logEvent("SOURCE_PAGE_CHECK", {
     sources: sources.length,
+    pagesTried: entries.length,
     pagesRead: pages.length,
     quotesConfirmed: confirmed,
+    sourcesAdded: added,
     stancesChanged: changed,
+    unread: reads
+      .flatMap((read, id) => (read.ok ? [] : [`${entries[id].source.domain}: ${read.reason}`]))
+      .join(", "),
   });
 
   return {

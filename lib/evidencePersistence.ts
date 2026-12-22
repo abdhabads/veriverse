@@ -50,9 +50,9 @@ export type PersistedEvidenceObject = {
 };
 
 function derivePublisherFromDomain(domain: string): string {
-  const first = (domain || "").split(".")[0] || "";
-  if (!first) return "";
-  return first.charAt(0).toUpperCase() + first.slice(1);
+  // The site address itself. Guessing a name from its first part gave labels
+  // such as "Ir" for ir.nilds.gov.ng.
+  return (domain || "").trim();
 }
 
 // Enriches each candidate with authority/independence, persists one

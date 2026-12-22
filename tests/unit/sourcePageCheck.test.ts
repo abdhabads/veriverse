@@ -4,6 +4,7 @@ import {
   checkSourcePages,
   isExactQuote,
   PageJudgement,
+  selectExtraUrls,
   selectRelevantExcerpt,
 } from "@/lib/sourcePageCheck";
 
@@ -51,7 +52,8 @@ function check(
   page: string | null = PAGE
 ) {
   return checkSourcePages(CLAIM, input, {
-    readPage: async () => page,
+    readPage: async () =>
+      page ? { ok: true, title: "Page title", text: page } : { ok: false, reason: "upstream_error" },
     judgePages: async (_claim, pages) => {
       if (judgement instanceof Error) throw judgement;
       return new Map(pages.map(({ id }) => [id, judgement]));
@@ -115,6 +117,23 @@ describe("checkSourcePages", () => {
     expect(result.evidenceCandidates[0].stanceConfidence).toBe(0.65);
   });
 
+  it("adds an uncited page only when it holds a real quote", async () => {
+    const input = {
+      ...grounding(["contradicts"]),
+      consultedUrls: ["https://www.who.int/ebola", "https://site0.com/other", "https://youtube.com/x"],
+    };
+    const confirmed = await check(input, { stance: "contradicts", quote: REAL_QUOTE });
+    expect(confirmed.groundingSources.map((s) => s.domain)).toEqual(["site0.com", "who.int"]);
+    expect(confirmed.groundingSources[1]).toMatchObject({
+      title: "Page title",
+      stanceEvidence: REAL_QUOTE,
+    });
+    expect(confirmed.evidenceCandidates).toHaveLength(2);
+
+    const unconfirmed = await check(input, { stance: "contradicts", quote: "Not on the page at all." });
+    expect(unconfirmed.groundingSources).toHaveLength(1);
+  });
+
   it("leaves the backup search alone", async () => {
     const input = grounding(["contradicts"], "tavily");
     expect(await check(input, { stance: "unknown", quote: null })).toBe(input);
@@ -129,6 +148,26 @@ describe("isExactQuote", () => {
 
   it("rejects fragments too short to mean anything", () => {
     expect(isExactQuote("salt water", PAGE)).toBe(false);
+  });
+});
+
+describe("selectExtraUrls", () => {
+  it("takes one page per new site, best sources first, and no social media", () => {
+    expect(
+      selectExtraUrls(
+        [
+          "https://example.com/a",
+          "https://www.punchng.com/a",
+          "https://punchng.com/b",
+          "https://ncdc.gov.ng/a",
+          "https://facebook.com/a",
+          "https://who.int/a",
+          "oai-weather",
+        ],
+        ["www.who.int"],
+        3
+      )
+    ).toEqual(["https://ncdc.gov.ng/a", "https://www.punchng.com/a", "https://example.com/a"]);
   });
 });
 
