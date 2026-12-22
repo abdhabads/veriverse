@@ -40,7 +40,10 @@ function findContentRoot(root: HTMLElement): HTMLElement {
   );
 }
 
-export function extractArticleContent(html: string): ArticleExtractionResult {
+export function extractArticleContent(
+  html: string,
+  maxLength: number = MAX_EXTRACTED_TEXT_LENGTH
+): ArticleExtractionResult {
   const root = parse(html, {
     // node-html-parser never executes anything regardless of these flags -
     // it is a pure tokenizer/tree builder, not a browser or VM - but
@@ -58,8 +61,8 @@ export function extractArticleContent(html: string): ArticleExtractionResult {
   const rawText = contentRoot.textContent || "";
   const normalized = rawText.replace(/\s+/g, " ").trim();
   const text =
-    normalized.length > MAX_EXTRACTED_TEXT_LENGTH
-      ? normalized.slice(0, MAX_EXTRACTED_TEXT_LENGTH)
+    normalized.length > maxLength
+      ? normalized.slice(0, maxLength)
       : normalized;
 
   return { title, text };

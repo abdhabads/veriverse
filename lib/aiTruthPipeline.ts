@@ -42,9 +42,10 @@ export type FullTruthPipelineResult = {
   trustAssessmentId?: string;
 };
 
-export const TRUTH_PIPELINE_CACHE_VERSION = "15";
+export const TRUTH_PIPELINE_CACHE_VERSION = "16";
 import { screenContentWithAI, AiScreeningResult } from "@/lib/aiModeration";
 import { runGroundedFactCheck } from "@/lib/groundedFactCheck";
+import { checkSourcePages } from "@/lib/sourcePageCheck";
 import { runTavilyGrounding } from "@/lib/tavilyGrounding";
 import { runInternalGrounding } from "@/lib/internalGrounding";
 import GroundingCache from "@/models/GroundingCache";
@@ -264,7 +265,7 @@ export async function evaluateContentTruthPipeline(
     }
   }
 
-  const [webGrounding, internalGrounding] = await Promise.all([
+  const [searchGrounding, internalGrounding] = await Promise.all([
     aiDisabled || skipGrounding
       ? Promise.resolve(emptyWebGrounding())
       : withRetry(
@@ -302,6 +303,11 @@ export async function evaluateContentTruthPipeline(
           throw error;
         }),
   ]);
+
+  const webGrounding =
+    searchGrounding.groundingStatus === "not_checked"
+      ? searchGrounding
+      : await checkSourcePages(groundingQuery, searchGrounding);
 
   const groundingMetrics = summarizeGroundingSources(webGrounding.groundingSources);
   const normalizedGroundingStatus = normalizeGroundingStatus({
