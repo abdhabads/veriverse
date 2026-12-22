@@ -49,9 +49,8 @@ export function summarizeGroundingSources(
   const contextual = new Set<string>();
 
   sources.forEach((source, index) => {
-    const domain = normalizeDomainForGrouping(source.domain || "");
-    const site = domain || `source-${index}`;
-    const isUserGenerated = classifySourceType(domain) === "user_generated";
+    const site = normalizeDomainForGrouping(source.domain || "") || `source-${index}`;
+    const isUserGenerated = classifySourceType(source.domain || "") === "user_generated";
 
     if (source.stance === "contradicts" && !isUserGenerated) contradicting.add(site);
     else if (source.stance === "supports" && !isUserGenerated) supporting.add(site);

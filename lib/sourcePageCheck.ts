@@ -56,6 +56,10 @@ async function readPage(url: string): Promise<PageRead> {
     : { ok: false, reason: "too_little_text" };
 }
 
+function hostOf(url: string): string {
+  return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+}
+
 type Entry = {
   source: GroundingSource;
   candidate: GroundingResult["evidenceCandidates"][number];
@@ -70,16 +74,13 @@ export function selectExtraUrls(consulted: string[], citedDomains: string[], lim
   const picked: Array<{ url: string; authority: number }> = [];
 
   for (const url of consulted) {
-    let domain: string;
-    try {
-      domain = normalizeDomainForGrouping(new URL(url).hostname);
-    } catch {
-      continue;
-    }
-    if (seen.has(domain)) continue;
-    const { sourceType, authorityScore } = assessSourceAuthority(domain);
+    if (!URL.canParse(url)) continue;
+    const host = hostOf(url);
+    const site = normalizeDomainForGrouping(host);
+    if (seen.has(site)) continue;
+    const { sourceType, authorityScore } = assessSourceAuthority(host);
     if (sourceType === "user_generated") continue;
-    seen.add(domain);
+    seen.add(site);
     picked.push({ url, authority: authorityScore });
   }
 
@@ -90,7 +91,7 @@ export function selectExtraUrls(consulted: string[], citedDomains: string[], lim
 }
 
 function toExtraEntry(url: string): Entry {
-  const domain = normalizeDomainForGrouping(new URL(url).hostname);
+  const domain = hostOf(url);
   return {
     source: { title: "", url, domain, stance: "unknown", stanceEvidence: null },
     candidate: {
