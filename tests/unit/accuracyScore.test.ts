@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { GroundingResult } from "@/lib/groundedFactCheck";
 import type { AssessmentBand } from "@/lib/trustAssessment";
-import { ClaimResult, HumanLabel, parseClaims, parseCsv, rate, summarize } from "@/scripts/accuracy/score";
+import { ClaimResult, HumanLabel, keepConfirmed, parseClaims, parseCsv, rate, summarize } from "@/scripts/accuracy/score";
 
 function result(label: HumanLabel, band: AssessmentBand | null): ClaimResult {
   return {
@@ -69,5 +70,20 @@ describe("the claims file", () => {
   });
   it("rejects an unknown label", () => {
     expect(() => parseClaims("id,claim,label,url\n1,c,maybe,https://a.com")).toThrow("label");
+  });
+});
+
+describe("keepConfirmed", () => {
+  it("drops sources without a quote from their own page, keeping both lists in step", () => {
+    const grounding = {
+      groundingSources: [
+        { domain: "a.org", stance: "contradicts", stanceEvidence: null },
+        { domain: "b.org", stance: "supports", stanceEvidence: "An exact quote." },
+      ],
+      evidenceCandidates: [{ domain: "a.org" }, { domain: "b.org" }],
+    } as unknown as GroundingResult;
+    const kept = keepConfirmed(grounding);
+    expect(kept.groundingSources.map((source) => source.domain)).toEqual(["b.org"]);
+    expect(kept.evidenceCandidates.map((candidate) => candidate.domain)).toEqual(["b.org"]);
   });
 });

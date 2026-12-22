@@ -13,7 +13,7 @@ import { computeIndependenceGroups } from "@/lib/sourceIndependence";
 import { checkSourcePages } from "@/lib/sourcePageCheck";
 import { computeTrustAssessmentFromEvidence } from "@/lib/trustAssessment";
 import { withRetry, withTimeout } from "@/lib/withRetry";
-import { BenchmarkClaim, ClaimResult, formatReport, Mode, parseClaims } from "./score";
+import { BenchmarkClaim, ClaimResult, formatReport, keepConfirmed, Mode, parseClaims } from "./score";
 
 const PARALLEL = 3;
 const SEARCH_TIMEOUT_MS = 90_000;
@@ -32,7 +32,10 @@ function trackUsage() {
     output?: Array<{ type?: string }>;
   }>;
   responses.create = (async (...args: unknown[]) => {
-    const response = await create(...args);
+    // Full API errors carry account details, and these logs are public.
+    const response = await create(...args).catch((error: unknown) => {
+      throw new Error(error instanceof Error ? error.message : "OpenAI request failed");
+    });
     usage.requests += 1;
     usage.inputTokens += response?.usage?.input_tokens ?? 0;
     usage.outputTokens += response?.usage?.output_tokens ?? 0;
@@ -63,7 +66,8 @@ async function checkClaim(claim: BenchmarkClaim, mode: Mode): Promise<ClaimResul
         ),
       { maxAttempts: 2, baseDelayMs: 2_000, label: `${claim.id} search` }
     );
-    const grounding = await checkSourcePages(claim.claim, search);
+    const checked = await checkSourcePages(claim.claim, search);
+    const grounding = mode === "blocked" ? keepConfirmed(checked) : checked;
 
     // The same steps the site takes between finding evidence and a verdict,
     // without saving anything to the database.

@@ -1,4 +1,5 @@
 // Pure scoring for the accuracy test: no network, no files.
+import type { GroundingResult } from "@/lib/groundedFactCheck";
 import type { AssessmentBand } from "@/lib/trustAssessment";
 
 export type HumanLabel = "true" | "false" | "mixed";
@@ -24,6 +25,18 @@ export type ClaimResult = {
   seconds: number;
   error: string | null;
 };
+
+// The search may have read a blocked fact-check and passed its answer on to the
+// other sources it reported. So the hard test keeps only sources whose stance
+// was confirmed by an exact quote from their own page.
+export function keepConfirmed(grounding: GroundingResult): GroundingResult {
+  const keep = grounding.groundingSources.map((source) => Boolean(source.stanceEvidence));
+  return {
+    ...grounding,
+    groundingSources: grounding.groundingSources.filter((_, i) => keep[i]),
+    evidenceCandidates: grounding.evidenceCandidates.filter((_, i) => keep[i]),
+  };
+}
 
 const OUTCOME: Record<AssessmentBand, Outcome> = {
   well_supported: "true",
@@ -199,9 +212,15 @@ export function formatReport(
   lines.push("## Every claim", "", "| ID | Mode | Human | VeriVerse | Sources | Seconds | Claim |", "|---|---|---|---|---|---|---|");
   for (const { claim, mode, band, sources, seconds, error } of results) {
     const quoted = sources.filter((source) => source.quoted).length;
+    const count = (stance: string) => sources.filter((source) => source.stance === stance).length;
     lines.push(
-      `| ${claim.id} | ${mode} | ${claim.label} | ${band ?? `failed: ${cell(error ?? "")}`} | ${sources.length} (${quoted} quoted) | ${Math.round(seconds)} | ${cell(claim.claim)} |`
+      `| ${claim.id} | ${mode} | ${claim.label} | ${band ?? `failed: ${cell(error ?? "")}`} | ${sources.length}: ${count("supports")} for, ${count("contradicts")} against, ${quoted} quoted | ${Math.round(seconds)} | ${cell(claim.claim)} |`
     );
+  }
+  lines.push("", "## Sources used", "");
+  for (const { claim, mode, sources } of results) {
+    const list = sources.map(({ domain, stance }) => `${domain} (${stance})`).join(", ");
+    lines.push(`- ${claim.id} ${mode}: ${list || "none"}`);
   }
   lines.push(
     "",
