@@ -1,0 +1,33 @@
+# Accuracy test
+
+Compares VeriVerse's verdicts with verdicts that human fact-checkers have already published.
+
+## Two ways of testing
+
+- **Normal (`open`)**: all sources allowed, as people use the site.
+- **Hard (`blocked`)**: known fact-checkers and the original publisher are blocked. Otherwise VeriVerse could find the original fact-check and copy its answer. Other sites that republish a fact-check can still slip through.
+
+The hard test uses OpenAI's newer `web_search` tool, because only that one can block sites. The normal test uses the same tool as the live site.
+
+## How verdicts are compared
+
+| VeriVerse says | Counts as |
+|---|---|
+| Well Supported, Weakly Supported | true |
+| Contradicted | false |
+| Contested | mixed |
+| Insufficient Evidence | no answer |
+
+Human labels are `true` (True, Mostly True, Correct, Mostly Correct), `false` (False, Incorrect) or `mixed` (Misleading). Mixed claims are listed but not scored. Every rate is shown with its 95% range.
+
+## The claims
+
+`pilot-claims.csv` has 24 claims: 10 true, 10 false, 4 mixed. Each was reworded into one neutral sentence, with dates added where the answer depends on them. The verdict and link are the publisher's own.
+
+**The pilot is for fixing the test and the system. Do not publish its score as VeriVerse's accuracy.** The published figure must come from separate claims that were never used to adjust anything.
+
+Limits: most claims come from three publishers and concern Nigeria, and facts may have changed since the fact-check. The test starts from a clean claim, so it does not measure how well VeriVerse pulls a claim out of a longer post.
+
+## Running it
+
+In GitHub: **Actions > Accuracy test > Run workflow**. It needs two repository secrets, `OPENAI_API_KEY` and `OPENAI_TEXT_MODEL` (the same model the live site uses). Start with 3 claims.

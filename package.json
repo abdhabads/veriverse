@@ -15,6 +15,7 @@
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run --coverage",
     "test:unit:watch": "vitest",
+    "test:accuracy": "tsx scripts/accuracy/run.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:prepare-db": "tsx tests/scripts/prepareTestDb.ts"

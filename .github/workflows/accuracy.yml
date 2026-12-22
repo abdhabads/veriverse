@@ -1,0 +1,44 @@
+name: Accuracy test
+
+# Runs only when someone presses "Run workflow". It spends OpenAI credit.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: How many claims to test (0 means all of them)
+        default: "3"
+      mode:
+        description: Which test to run
+        type: choice
+        options: [both, open, blocked]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency: accuracy-test
+
+jobs:
+  accuracy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Run the test
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_TEXT_MODEL: ${{ secrets.OPENAI_TEXT_MODEL }}
+          LIMIT: ${{ inputs.limit }}
+          MODE: ${{ inputs.mode }}
+        run: npm run test:accuracy -- "--limit=$LIMIT" "--mode=$MODE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: accuracy-results
+          path: benchmark/results
+          if-no-files-found: ignore
