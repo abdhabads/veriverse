@@ -68,13 +68,16 @@ function temporalFitFor(
     // No stated target period - fall back to general freshness relative to
     // now, since a decade-old article about an evergreen-sounding claim is
     // still objectively less useful than a recent one.
+    // A missing date lowers confidence, below, and gets the middle fit here:
+    // it must not look worse than a source known to be old, or better than
+    // one known to be fresh.
     if (!publishedAt) {
-      return { fit: 0.5, certain: false, reason: "No publish date; claim has no stated period either - temporal fit is a guess." };
+      return { fit: 0.9, certain: false, reason: "No publish date, so freshness is unknown." };
     }
     const ageMs = Date.now() - publishedAt.getTime();
     if (ageMs < ONE_YEAR_MS) return { fit: 1, certain: true, reason: "Published within the last year." };
-    if (ageMs < 3 * ONE_YEAR_MS) return { fit: 0.7, certain: true, reason: "Published 1-3 years ago." };
-    return { fit: 0.4, certain: true, reason: "Published more than 3 years ago." };
+    if (ageMs < 3 * ONE_YEAR_MS) return { fit: 0.9, certain: true, reason: "Published 1-3 years ago." };
+    return { fit: 0.75, certain: true, reason: "Published more than 3 years ago." };
   }
 
   if (!publishedAt) {
@@ -97,20 +100,26 @@ function jurisdictionFitFor(
   claimJurisdiction: string | null
 ): { fit: number; certain: boolean; reason: string } {
   if (!claimJurisdiction) {
-    return { fit: 0.8, certain: false, reason: "Claim states no specific jurisdiction - not penalized." };
+    return { fit: 1, certain: false, reason: "Claim states no specific jurisdiction - not penalized." };
   }
   const evidenceJurisdiction = evidenceText ? extractJurisdiction(evidenceText) : null;
   if (!evidenceJurisdiction) {
-    return { fit: 0.5, certain: false, reason: "This source's jurisdiction could not be determined." };
+    return { fit: 0.8, certain: false, reason: "This source's jurisdiction could not be determined." };
   }
   return evidenceJurisdiction === claimJurisdiction
     ? { fit: 1, certain: true, reason: "Matches the claim's jurisdiction." }
     : { fit: 0.1, certain: true, reason: "States a different jurisdiction than the claim." };
 }
 
+// A source at or above this is credible enough to carry a verdict. Every
+// recognised source type can reach it; an unclassified or user-generated
+// source cannot, even when fresh, on topic and confidently classified.
+export const CREDIBLE_SCORE = 0.25;
+const STRONG_SCORE = 0.5;
+
 function bandFor(score: number): EvidenceStrengthBand {
-  if (score >= 0.5) return "strong";
-  if (score >= 0.25) return "moderate";
+  if (score >= STRONG_SCORE) return "strong";
+  if (score >= CREDIBLE_SCORE) return "moderate";
   if (score > 0.05) return "weak";
   return "negligible";
 }
@@ -192,30 +201,22 @@ export type ClaimEvidenceStrengthResult = {
 // items don't feed into either strength dimension - they surface as
 // unresolvedEvidenceIds on the TrustAssessment instead.
 //
-// Resists the "20 copies of the same article" attack two ways: duplicates
-// share an independenceGroup (so each individually scores low via the
-// per-item independence discount above), AND only the single best-scoring
-// item per group is counted at all, so 20 copies contribute exactly like 1.
-// A "strong" band additionally requires >= 2 independent groups, mirroring
-// lib/evidenceScoring.ts's Sprint 1 rule - one source, however authoritative,
-// caps at "moderate" until corroborated.
+// Resists the "20 copies of the same article" attack: duplicates share an
+// independenceGroup, and only the best-scoring item per group is counted, so
+// 20 copies contribute exactly like 1.
+// A "strong" band needs independent corroboration: one source, however
+// authoritative, caps at "moderate".
 export function assessClaimEvidenceStrength(
   items: EvidenceStrengthInput[],
   claimContext: ClaimTemporalJurisdictionContext
 ): ClaimEvidenceStrengthResult {
-  const groupSizes = new Map<string, number>();
-  for (const item of items) {
-    groupSizes.set(item.independenceGroup, (groupSizes.get(item.independenceGroup) || 0) + 1);
-  }
-
   const supporting = items.filter((item) => item.stance === "supports");
   const bestByGroup = new Map<string, EvidenceItemStrength>();
   for (const item of supporting) {
-    const strength = assessEvidenceItemStrength(
-      item,
-      groupSizes.get(item.independenceGroup) || 1,
-      claimContext
-    );
+    // Counting one item per group already removes duplicates. Discounting
+    // for them here too would let a second page from the same publisher
+    // weaken the first.
+    const strength = assessEvidenceItemStrength(item, 1, claimContext);
     const current = bestByGroup.get(item.independenceGroup);
     if (!current || strength.score > current.score) {
       bestByGroup.set(item.independenceGroup, strength);
@@ -240,10 +241,16 @@ export function assessClaimEvidenceStrength(
 
   const avgScore = meaningful.reduce((sum, s) => sum + s.score, 0) / meaningful.length;
   const avgConfidence = meaningful.reduce((sum, s) => sum + s.confidence, 0) / meaningful.length;
-  let band = bandFor(avgScore);
-  if (band === "strong" && meaningful.length < 2) {
-    band = "moderate"; // one source, however strong, is not yet corroborated
-  }
+
+  // Counts sources that clear a bar instead of averaging them, so finding an
+  // extra weak page can never drag down a claim that good sources support.
+  // Two strong sources, or three credible ones, corroborate each other; one
+  // source, however strong, does not.
+  const strongCount = meaningful.filter((s) => s.score >= STRONG_SCORE).length;
+  const credibleCount = meaningful.filter((s) => s.score >= CREDIBLE_SCORE).length;
+  let band: EvidenceStrengthBand = "weak";
+  if (strongCount >= 2 || credibleCount >= 3) band = "strong";
+  else if (credibleCount >= 1) band = "moderate";
 
   return {
     score: Math.round(avgScore * 1000) / 1000,
@@ -251,7 +258,7 @@ export function assessClaimEvidenceStrength(
     confidence: Math.round(avgConfidence * 100) / 100,
     independentSupportingCount: meaningful.length,
     reasons: [
-      `${meaningful.length} independent supporting source group(s), average strength ${avgScore.toFixed(2)}.`,
+      `${meaningful.length} independent supporting source group(s), ${credibleCount} from credible sources, average strength ${avgScore.toFixed(2)}.`,
     ],
   };
 }

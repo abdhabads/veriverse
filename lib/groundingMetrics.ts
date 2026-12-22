@@ -1,4 +1,5 @@
-import { countDistinctGroups } from "@/lib/sourceIndependence";
+import { classifySourceType } from "@/lib/sourceAuthority";
+import { countDistinctGroups, normalizeDomainForGrouping } from "@/lib/sourceIndependence";
 
 type GroundingSource = {
   title?: string;
@@ -40,15 +41,26 @@ export function calculateVerificationScore(metrics: GroundingMetrics, groundingS
 export function summarizeGroundingSources(
   sources: GroundingSource[] = []
 ): GroundingMetrics {
-  let contradictionCount = 0;
-  let supportCount = 0;
-  let contextCount = 0;
+  // One vote per site, so several pages from one publisher count once. Social
+  // and other user-generated pages can add context but cannot confirm or
+  // contradict a claim.
+  const supporting = new Set<string>();
+  const contradicting = new Set<string>();
+  const contextual = new Set<string>();
 
-  for (const source of sources) {
-    if (source.stance === "contradicts") contradictionCount += 1;
-    else if (source.stance === "supports") supportCount += 1;
-    else if (source.stance === "context") contextCount += 1;
-  }
+  sources.forEach((source, index) => {
+    const domain = normalizeDomainForGrouping(source.domain || "");
+    const site = domain || `source-${index}`;
+    const isUserGenerated = classifySourceType(domain) === "user_generated";
+
+    if (source.stance === "contradicts" && !isUserGenerated) contradicting.add(site);
+    else if (source.stance === "supports" && !isUserGenerated) supporting.add(site);
+    else if (source.stance && source.stance !== "unknown") contextual.add(site);
+  });
+
+  const contradictionCount = contradicting.size;
+  const supportCount = supporting.size;
+  const contextCount = contextual.size;
 
   const totalUseful = contradictionCount + supportCount + contextCount;
 

@@ -1,5 +1,6 @@
 import {
   assessEvidenceItemStrength,
+  CREDIBLE_SCORE,
   EvidenceStrengthInput,
   EvidenceItemStrength,
   ClaimTemporalJurisdictionContext,
@@ -43,7 +44,9 @@ export function classifyContradictionTier(
   const isDirect =
     item.stanceConfidence >= DIRECT_CONFIDENCE_THRESHOLD &&
     strength.relevance >= DIRECT_RELEVANCE_THRESHOLD &&
-    strength.authority > 0.05;
+    // The same bar support has to clear. Without it, any two or three
+    // unclassified sites could produce a confident "Contradicted".
+    strength.score >= CREDIBLE_SCORE;
 
   return isDirect ? "direct" : "weak_indirect";
 }
@@ -68,20 +71,12 @@ export function assessClaimContradictionStrength(
   items: EvidenceStrengthInput[],
   claimContext: ClaimTemporalJurisdictionContext
 ): ClaimContradictionStrengthResult {
-  const groupSizes = new Map<string, number>();
-  for (const item of items) {
-    groupSizes.set(item.independenceGroup, (groupSizes.get(item.independenceGroup) || 0) + 1);
-  }
-
   const contradicting = items.filter((item) => item.stance === "contradicts");
 
   const bestByGroup = new Map<string, { tier: ContradictionTier; strength: EvidenceItemStrength }>();
   for (const item of contradicting) {
-    const strength = assessEvidenceItemStrength(
-      item,
-      groupSizes.get(item.independenceGroup) || 1,
-      claimContext
-    );
+    // One item per group is counted below, so duplicates need no discount.
+    const strength = assessEvidenceItemStrength(item, 1, claimContext);
     const tier = classifyContradictionTier(item, strength);
     if (tier === "no_contradiction") continue;
 
