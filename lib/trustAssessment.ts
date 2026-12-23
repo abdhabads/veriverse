@@ -210,9 +210,11 @@ export function judgedConfidence({ band, quotes }: Judgement): {
   );
   const reasons = [`The judge quoted ${publishers} publisher(s).`];
   if (band === "insufficient_evidence" || publishers === 0) return { level: "low", score: 0.3, reasons };
-  return publishers >= 3 && recognised
-    ? { level: "high", score: 0.8, reasons }
-    : { level: "moderate", score: 0.6, reasons };
+  // Never "high": how often the judge is right at a given confidence has not
+  // been measured.
+  return publishers >= 2 && recognised
+    ? { level: "moderate", score: 0.6, reasons }
+    : { level: "low", score: 0.4, reasons };
 }
 
 // Whether a repeat check should replace a claim's stored assessment.

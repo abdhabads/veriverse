@@ -139,6 +139,21 @@ export type ClaimExplanation = {
 const MAX_SHOWN_QUOTES = 4;
 const MAX_SHOWN_QUOTE_LENGTH = 280;
 
+// Puts the quotes that share most with the claim and explanation first, and
+// drops ones that say little next to the best, such as a page heading.
+function mostTellingQuotes<T extends { quote: string }>(quotes: T[], focus: string): T[] {
+  const words = (value: string) => new Set(value.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+  const wanted = words(focus);
+  const scored = quotes
+    .map((item) => ({ item, score: Array.from(words(item.quote)).filter((word) => wanted.has(word)).length }))
+    .sort((a, b) => b.score - a.score);
+  const best = scored[0]?.score ?? 0;
+  return scored
+    .filter(({ score }) => score * 3 >= best)
+    .slice(0, MAX_SHOWN_QUOTES)
+    .map(({ item }) => item);
+}
+
 export function getJudgedExplanation(
   judgement: {
     explanation?: string | null;
@@ -149,20 +164,25 @@ export function getJudgedExplanation(
 ): ClaimExplanation {
   // When a check overruled the judge, its own words argue for a verdict that
   // is not the one shown.
+  // Sentence numbers such as [25, 29] mean nothing to a reader.
+  const explanation = (judgement.explanation ?? "")
+    .replace(/\s*\[\d+(?:\s*[,\u2013-]\s*\d+)*\]/g, "")
+    .trim();
   const summary = judgement.overruled
     ? "VeriVerse found pages about this claim, but not enough recognised or independent sources to give a verdict."
-    : judgement.explanation?.trim() || JUDGED_SUMMARY.insufficient_evidence;
+    : explanation || JUDGED_SUMMARY.insufficient_evidence;
 
   return {
     summary,
     reasons: [],
-    quotes: (judgement.quotes ?? [])
-      .filter(({ url }) => /^https?:\/\//i.test(url))
-      .slice(0, MAX_SHOWN_QUOTES)
+    quotes: mostTellingQuotes(
+      (judgement.quotes ?? []).filter(({ url }) => /^https?:\/\//i.test(url)),
+      `${claimText} ${explanation}`
+    )
       .map(({ url, domain, quote }) => ({
         url,
         domain: domain || "Source",
-        quote: excerptAround(quote, `${claimText} ${judgement.explanation ?? ""}`, MAX_SHOWN_QUOTE_LENGTH),
+        quote: excerptAround(quote, `${claimText} ${explanation}`, MAX_SHOWN_QUOTE_LENGTH),
       })),
   };
 }

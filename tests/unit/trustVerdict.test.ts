@@ -189,3 +189,26 @@ describe("getTrustVerdict", () => {
     });
   });
 });
+
+describe("a post about a checked claim", () => {
+  const label = (input: Partial<Parameters<typeof getTrustVerdict>[0]>) =>
+    getTrustVerdict({ status: "unverified", ...input }).label;
+
+  it("shows the claim's verdict, not its own source counts", () => {
+    expect(label({ claimBand: "well_supported", contradictionCount: 1 })).toBe("Well Supported");
+    expect(label({ claimBand: "contradicted", verificationScore: 0.95 })).toBe("Contradicted");
+    expect(label({ claimBand: "insufficient_evidence", verificationScore: 0.95 })).toBe("Insufficient Evidence");
+  });
+
+  it("never overrides experts, reviews or a moderation flag", () => {
+    expect(label({ claimBand: "contradicted", expertDecision: "verified" })).toBe("Expert Verified");
+    expect(label({ claimBand: "well_supported", status: "under_expert_review" })).toBe("Under Expert Review");
+    expect(label({ claimBand: "well_supported", status: "under_appeal_review" })).toBe("Under Appeal");
+    expect(label({ claimBand: "well_supported", status: "flagged" })).toBe("Flagged");
+  });
+
+  it("keeps the old label when there is no claim verdict", () => {
+    expect(label({ claimBand: null, contradictionCount: 1 })).toBe("Contradicted");
+    expect(label({ verificationScore: 0.85 })).toBe("Strongly Supported");
+  });
+});

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { connectDB } from "@/lib/mongodb";
 import TrustAssessment from "@/models/TrustAssessment";
 import EvidenceObject from "@/models/EvidenceObject";
@@ -262,7 +263,7 @@ export async function GET(req: Request, context: RouteContext) {
       ...(authorExclusions.length > 0 ? { author: { $nin: authorExclusions } } : {}),
     })
       .select(
-        "content author createdAt status expertDecision verificationScore contradictionCount " +
+        "claimId content author createdAt status expertDecision verificationScore contradictionCount " +
           "groundingSources groundingStatus supportCount contentType likesCount accurateVotes " +
           "inaccurateVotes repostsCount finalized"
       )
@@ -327,7 +328,7 @@ export async function GET(req: Request, context: RouteContext) {
         uncertainty: uncertaintyPayload,
         evidence: evidencePayload,
         history,
-        relatedPosts,
+        relatedPosts: await withClaimVerdicts(relatedPosts),
         follow: { isFollowing, followerCount },
         communityContext,
       },

@@ -33,10 +33,13 @@ import { GET } from "@/app/api/claims/[id]/route";
 import { evaluateContentTruthPipeline } from "@/lib/aiTruthPipeline";
 import { CLAIM_JUDGE_VERSION } from "@/lib/claimJudge";
 import { getJudgedExplanation } from "@/lib/claimPresentation";
+import { getTrustVerdict } from "@/lib/trustPresentation";
+import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { connectDB } from "@/lib/mongodb";
 import { defaultPageCheck } from "@/lib/sourcePageCheck";
 import { excerptAround } from "@/lib/textUtils";
 import GroundingCache from "@/models/GroundingCache";
+import Claim from "@/models/Claim";
 import TrustAssessment from "@/models/TrustAssessment";
 
 const answer = (verdict: string, sentences = [2, 5]) => ({
@@ -98,6 +101,21 @@ describe("the claim judge on the live path", () => {
     expect(JSON.stringify(shown)).not.toMatch(/overruled|questions|claim-judge/);
   });
 
+  it("gives a post the same verdict as its claim, even after a new check", async () => {
+    const { claimId } = await check(claim);
+    const post = { _id: "p", status: "unverified", claimId, verificationScore: 0.9, contradictionCount: 0 };
+    const label = async () => getTrustVerdict((await withClaimVerdicts([post]))[0]).label;
+    expect(await label()).toBe("Contradicted");
+
+    await TrustAssessment.create({
+      ...(await TrustAssessment.findOne({ claim: claimId }).lean() as any),
+      _id: new mongoose.Types.ObjectId(), claimAssessmentVersion: 2, assessmentBand: "well_supported",
+    });
+    expect(await label()).toBe("Contradicted"); // not current until the claim points to it
+    await Claim.updateOne({ _id: claimId }, { currentAssessmentVersion: 2 });
+    expect(await label()).toBe("Well Supported");
+  });
+
   it("needs two publishers for Well Supported", async () => {
     ai.judge.mockResolvedValue(answer("supported"));
     expect((await check(claim)).latest.assessmentBand).toBe("well_supported");
@@ -156,6 +174,26 @@ describe("what people see", () => {
     );
     expect(shown.summary).not.toContain("false");
     expect(shown.summary).toContain("not enough recognised");
+  });
+
+  it("removes sentence numbers but keeps years", () => {
+    const shown = getJudgedExplanation(
+      { explanation: "Punch reports 1,985,284 in 2025 [15], and TheCable agrees [25, 29]. NACA said so [56-60] [sic]." }, "c"
+    );
+    expect(shown.summary).toBe("Punch reports 1,985,284 in 2025, and TheCable agrees. NACA said so [sic].");
+  });
+
+  it("puts the quotes that say most first and drops empty ones", () => {
+    const quote = (text: string, n: number) => ({ url: `https://a.com/${n}`, domain: "a.com", quote: text });
+    const shown = getJudgedExplanation({
+      explanation: "Nigeria ranks 15th in oil production; the top five are the US, Saudi Arabia, Russia, Canada and Iran.",
+      quotes: [
+        quote("Countries just above and below.", 1),
+        quote("The top five in oil production are the US, Saudi Arabia, Russia, Canada and Iran.", 2),
+        quote("Nigeria ranks 15th in the world for oil production.", 3),
+      ],
+    }, "Nigeria is the fifth largest oil producer in the world");
+    expect(shown.quotes?.map(({ url }) => url.slice(-1))).toEqual(["2", "3"]);
   });
 
   it("drops links that are not web addresses", () => {

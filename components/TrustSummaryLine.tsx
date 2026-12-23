@@ -18,6 +18,7 @@ type Props = {
   groundingSources?: GroundingSourceLike[];
   groundingStatus?: "not_checked" | "checked" | "insufficient_evidence" | string;
   contentType?: "claim" | "question" | "instruction" | "rhetorical_claim" | string;
+  claimBand?: string | null;
 };
 
 export default function TrustSummaryLine({
@@ -29,6 +30,7 @@ export default function TrustSummaryLine({
   groundingSources,
   groundingStatus,
   contentType,
+  claimBand,
 }: Props) {
   const verdict = getTrustVerdict({
     status,
@@ -37,6 +39,7 @@ export default function TrustSummaryLine({
     contradictionCount,
     groundingSources,
     contentType,
+    claimBand,
   });
 
   // Support/contradict counts are structurally 0 (never genuinely computed)
@@ -44,7 +47,9 @@ export default function TrustSummaryLine({
   // contradict" there would misrepresent a skipped check as a real finding
   // of no evidence. Only show counts once grounding has actually run.
   const isNonClaim = contentType === "question" || contentType === "instruction";
-  const countsAreReal = !isNonClaim && groundingStatus != null && groundingStatus !== "not_checked";
+  // The claim's verdict was not reached by counting this post's sources, so the
+  // counts would seem to argue with it.
+  const countsAreReal = !claimBand && !isNonClaim && groundingStatus != null && groundingStatus !== "not_checked";
 
   return (
     <div
@@ -58,6 +63,7 @@ export default function TrustSummaryLine({
         contradictionCount={contradictionCount}
         groundingSources={groundingSources}
         contentType={contentType}
+        claimBand={claimBand}
       />
       {countsAreReal && (
         <span className="text-xs text-slate-500">

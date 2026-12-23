@@ -9,6 +9,7 @@ type Props = {
   contradictionCount?: number;
   groundingSources?: GroundingSourceLike[];
   contentType?: "claim" | "question" | "instruction" | "rhetorical_claim" | string;
+  claimBand?: string | null;
 };
 
 export default function TrustVerdictBadge({
@@ -18,6 +19,7 @@ export default function TrustVerdictBadge({
   contradictionCount,
   groundingSources,
   contentType,
+  claimBand,
 }: Props) {
   const verdict = getTrustVerdict({
     status,
@@ -26,6 +28,7 @@ export default function TrustVerdictBadge({
     contradictionCount,
     groundingSources,
     contentType,
+    claimBand,
   });
 
   return (

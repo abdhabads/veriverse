@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { connectDB } from "@/lib/mongodb";
 import Post from "@/models/Post";
 import { requireActiveUser } from "@/lib/auth";
@@ -158,7 +159,7 @@ export async function PATCH(req: Request, context: RouteContext) {
 
     return ok({
       message: "Post updated successfully",
-      post,
+      post: (await withClaimVerdicts([post]))[0],
     });
   } catch (error) {
     console.error("PATCH /api/posts/[id] error:", error);

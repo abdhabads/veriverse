@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { connectDB } from "@/lib/mongodb";
 import User from "@/models/User";
 import Post from "@/models/Post";
@@ -136,7 +137,7 @@ export async function GET(req: Request) {
     const res = NextResponse.json({
       success: true,
       users,
-      posts,
+      posts: await withClaimVerdicts(posts),
       hashtags,
     });
     res.headers.set("Cache-Control", "private, no-store");

@@ -16,6 +16,7 @@ type Post = {
   content: string;
   status: string;
   expertDecision?: string;
+  claimBand?: string | null;
   verificationScore?: number | null;
   contradictionCount?: number;
   groundingSources?: Array<{
@@ -93,6 +94,7 @@ export default function SavedPage() {
                   contradictionCount={item.post.contradictionCount}
                   groundingSources={item.post.groundingSources}
                   contentType={item.post.contentType}
+                  claimBand={item.post.claimBand}
                 />
               </div>
               <button
