@@ -7,7 +7,7 @@ import { evaluateContentTruthPipeline } from "@/lib/aiTruthPipeline";
 import { extractHashtags } from "@/lib/hashtags";
 import UserRelation from "@/models/UserRelation";
 import Follow from "@/models/Follow";
-import { requiresExpertReview } from "@/lib/expertReview";
+import { requiresExpertReview, reviewEvidence } from "@/lib/expertReview";
 import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { getRateLimitKey } from "@/lib/requestIdentity";
 import { cleanString } from "@/lib/validation";
@@ -47,9 +47,7 @@ export async function POST(req: Request) {
       hashtags,
       screening.aiRiskScore,
       screening.groundingStatus,
-      screening.groundingSources,
-      screening.groundingConfidence,
-      screening.contradictionCount
+      ...reviewEvidence(screening)
     );
 
     const contradictionCount = screening.contradictionCount ?? 0;
@@ -70,6 +68,7 @@ export async function POST(req: Request) {
       groundingStatus,
       verificationScore,
       needsExpertReview,
+      claimVerdict: screening.claimVerdict,
     });
 
     const post = await Post.create({

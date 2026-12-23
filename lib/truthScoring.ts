@@ -1,3 +1,5 @@
+import type { ClaimVerdict } from "@/lib/claimJudge";
+
 export type GroundingRiskInput = {
   baseScore: number;
   groundingConfidence?: number;
@@ -14,6 +16,14 @@ export function mapRiskToLabel(score: number): "safe" | "suspicious" | "needs_re
   if (score >= 45) return "needs_review";
   if (score >= 20) return "suspicious";
   return "safe";
+}
+
+// The same floors, set by the claim judge's verdict instead of source counts.
+export function applyVerdictRiskFloor(baseScore: number, verdict: ClaimVerdict): number {
+  const score = clampRiskScore(baseScore);
+  if (verdict.band === "contradicted") return Math.max(score, verdict.confidence === "low" ? 45 : 75);
+  if (verdict.band === "contested") return Math.max(score, 45);
+  return score;
 }
 
 export function applyGroundingRiskFloor(input: GroundingRiskInput): number {

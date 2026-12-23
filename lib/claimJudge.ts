@@ -16,6 +16,9 @@ import { withRetry, withTimeout } from "@/lib/withRetry";
 export const CLAIM_JUDGE_VERSION = "claim-judge-v1";
 const TIMEOUT_MS = 25_000;
 
+// The judged verdict on a post's claim, as used to decide the post's status.
+export type ClaimVerdict = { band: AssessmentBand; confidence: "high" | "moderate" | "low" | "very_low" };
+
 export type JudgePage = { url: string; domain: string; title: string; excerpt: string };
 
 export type Sentence = { url: string; domain: string; quote: string };

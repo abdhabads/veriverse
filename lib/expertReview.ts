@@ -1,9 +1,19 @@
+import type { ClaimVerdict } from "@/lib/claimJudge";
+
 export type ExpertReviewReason =
   | "Sensitive topic in content"
   | "Sensitive hashtag"
   | "Elevated AI risk score"
   | "Contradictory evidence detected"
   | "Sensitive claim lacks enough evidence";
+
+// Matches from the start of a word, so "cure" finds "cured" but not "secure".
+// Short words that begin many others must match whole: "war" is not "warm".
+const WHOLE_WORDS = new Set(["war", "aids", "hiv", "mmr"]);
+
+function mentions(text: string, keyword: string): boolean {
+  return new RegExp(`\\b${keyword}${WHOLE_WORDS.has(keyword) ? "s?\\b" : ""}`).test(text);
+}
 
 export function getExpertReviewReasons(
   content: string,
@@ -76,7 +86,7 @@ export function getExpertReviewReasons(
     "medical",
   ];
 
-  const keywordHit = sensitiveKeywords.some((keyword) => text.includes(keyword));
+  const keywordHit = sensitiveKeywords.some((keyword) => mentions(text, keyword));
   const tagHit = hashtags.some((tag) => sensitiveTags.includes(tag.toLowerCase()));
   const contradictionHit = groundingSources.some(
     (source) => source.stance === "contradicts"
@@ -108,6 +118,24 @@ export function getExpertReviewReasons(
   }
 
   return [...new Set(reasons)];
+}
+
+type Stance = "supports" | "contradicts" | "context" | "unknown";
+
+// The evidence part of requiresExpertReview's input. When the claim judge has
+// decided, its verdict stands in for the count of sources against the claim.
+export function reviewEvidence(screening: {
+  groundingSources: Array<{ stance: Stance }>;
+  groundingConfidence: number;
+  contradictionCount: number;
+  claimVerdict?: ClaimVerdict | null;
+}): [Array<{ stance: Stance }>, number, number] {
+  const { claimVerdict } = screening;
+  if (!claimVerdict) {
+    return [screening.groundingSources, screening.groundingConfidence, screening.contradictionCount];
+  }
+  const against = claimVerdict.band === "contradicted" || claimVerdict.band === "contested";
+  return [[], screening.groundingConfidence, against ? 1 : 0];
 }
 
 export function requiresExpertReview(
@@ -187,7 +215,7 @@ export function requiresExpertReview(
     "finance",
   ];
 
-  const keywordHit = sensitiveKeywords.some((keyword) => text.includes(keyword));
+  const keywordHit = sensitiveKeywords.some((keyword) => mentions(text, keyword));
   const tagHit = hashtags.some((tag) => sensitiveTags.includes(tag.toLowerCase()));
   const contradictionHit =
     contradictionCount > 0 ||

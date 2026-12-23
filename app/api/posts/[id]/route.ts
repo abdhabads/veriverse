@@ -5,15 +5,14 @@ import Post from "@/models/Post";
 import { requireActiveUser } from "@/lib/auth";
 import { evaluateContentTruthPipeline } from "@/lib/aiTruthPipeline";
 import { extractHashtags } from "@/lib/hashtags";
-import { requiresExpertReview } from "@/lib/expertReview";
+import { requiresExpertReview, reviewEvidence } from "@/lib/expertReview";
 import { cleanString, isValidObjectId } from "@/lib/validation";
 import { ok, fail } from "@/lib/apiResponse";
 import { setPostTrustStatus } from "@/lib/setPostTrustStatus";
 import { snapshotCurrentPostTrustState } from "@/lib/postTrustSnapshots";
 import { reopenPostTrustCycle } from "@/lib/reopenPostTrustCycle";
 import { recordTrustEvent } from "@/lib/trustEvents";
-import { evaluateContradictionForcing } from "@/lib/contradictionForcing";
-import { TrustStatus } from "@/lib/trustTransitions";
+import { determinePostStatus } from "@/lib/postStatusCascade";
 import { enforceRateLimit } from "@/lib/rateLimitGuard";
 import { getRateLimitKey } from "@/lib/requestIdentity";
 
@@ -75,9 +74,7 @@ export async function PATCH(req: Request, context: RouteContext) {
       hashtags,
       screening.aiRiskScore,
       screening.groundingStatus,
-      screening.groundingSources,
-      screening.groundingConfidence,
-      screening.contradictionCount
+      ...reviewEvidence(screening)
     );
 
 
@@ -112,34 +109,20 @@ export async function PATCH(req: Request, context: RouteContext) {
     post.needsExpertReview = needsExpertReview;
     post.lastTrustEvaluatedAt = new Date();
 
-    const contradictionCount = screening.contradictionCount ?? 0;
-    const groundingConfidence = screening.groundingConfidence ?? 0;
-    const aiLabel = screening.aiLabel;
-    const groundingStatus = screening.groundingStatus;
-
-    const forcingResult = evaluateContradictionForcing({
-      contradictionCount,
-      groundingConfidence: groundingConfidence / 100,
-      currentStatus: "unverified",
+    // The same rules as for a new post.
+    const {
+      status,
+      contradictionForcingApplied,
+      contradictionForcingReason,
+    } = determinePostStatus({
+      aiLabel: screening.aiLabel,
+      contradictionCount: screening.contradictionCount ?? 0,
+      groundingConfidence: screening.groundingConfidence ?? 0,
+      groundingStatus: screening.groundingStatus,
+      verificationScore: screening.verificationScore ?? 0,
+      needsExpertReview,
+      claimVerdict: screening.claimVerdict,
     });
-
-    let contradictionForcingApplied = false;
-    let status: TrustStatus;
-    if (forcingResult.forced) {
-      status = forcingResult.targetStatus;
-      // Record for admin analytics - stored after post is saved below
-      contradictionForcingApplied = true;
-    } else if (contradictionCount >= 2 && groundingConfidence >= 60) {
-      status = "under_expert_review";
-    } else if (aiLabel === "high_risk") {
-      status = "flagged";
-    } else if (needsExpertReview) {
-      status = "under_expert_review";
-    } else if (aiLabel === "suspicious" || groundingStatus === "insufficient_evidence") {
-      status = "flagged";
-    } else {
-      status = "unverified";
-    }
     setPostTrustStatus(post, status);
 
     await post.save();
@@ -152,7 +135,7 @@ export async function PATCH(req: Request, context: RouteContext) {
         metadata: {
           contradictionCount: screening.contradictionCount,
           groundingConfidence: screening.groundingConfidence,
-          reason: "reason" in forcingResult ? forcingResult.reason : undefined,
+          reason: contradictionForcingReason,
         },
       });
     }
