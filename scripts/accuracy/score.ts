@@ -166,6 +166,16 @@ export function parseClaims(csv: string): BenchmarkClaim[] {
   });
 }
 
+// The claims to run: from `from` onwards, then an even spread of `limit` of
+// them, because the files are grouped by label. 0 means all.
+export function pickClaims(all: BenchmarkClaim[], from: string, limit: number): BenchmarkClaim[] {
+  const start = from ? all.findIndex(({ id }) => id === from.trim().toUpperCase()) : 0;
+  if (start < 0) throw new Error(`There is no claim ${from}`);
+  const rest = all.slice(start);
+  if (limit === 0 || limit >= rest.length) return rest;
+  return Array.from({ length: limit }, (_, i) => rest[Math.floor((i * rest.length) / limit)]);
+}
+
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 export function formatRate({ count, total, low, high }: Rate): string {

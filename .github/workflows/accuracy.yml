@@ -12,6 +12,9 @@ on:
       limit:
         description: How many claims to test (0 means all of them)
         default: "3"
+      from:
+        description: Start from this claim, such as N24 (empty means the first)
+        default: ""
       mode:
         description: Which test to run
         type: choice
@@ -39,9 +42,10 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_TEXT_MODEL: ${{ secrets.OPENAI_TEXT_MODEL }}
           CLAIMS: ${{ inputs.claims }}
+          FROM: ${{ inputs.from }}
           LIMIT: ${{ inputs.limit }}
           MODE: ${{ inputs.mode }}
-        run: npm run test:accuracy -- "--file=benchmark/$CLAIMS-claims.csv" "--limit=$LIMIT" "--mode=$MODE"
+        run: npm run test:accuracy -- "--file=benchmark/$CLAIMS-claims.csv" "--from=$FROM" "--limit=$LIMIT" "--mode=$MODE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

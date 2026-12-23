@@ -14,7 +14,7 @@ import { checkSourcePages, defaultPageCheck } from "@/lib/sourcePageCheck";
 import { computeTrustAssessmentFromEvidence } from "@/lib/trustAssessment";
 import { withRetry, withTimeout } from "@/lib/withRetry";
 import { judgeClaim, JudgePage } from "./judge";
-import { BenchmarkClaim, ClaimResult, formatReport, keepConfirmed, Mode, parseClaims } from "./score";
+import { BenchmarkClaim, ClaimResult, formatReport, keepConfirmed, Mode, parseClaims, pickClaims } from "./score";
 
 const PARALLEL = 3;
 const SEARCH_TIMEOUT_MS = 90_000;
@@ -176,30 +176,38 @@ async function main() {
   if (!["open", "blocked", "both"].includes(modeOption)) throw new Error("Unknown --mode");
   if (!Number.isInteger(limit) || limit < 0) throw new Error("--limit must be a whole number");
 
-  const all = parseClaims(readFileSync(file, "utf8"));
-  // Spread a small sample across the file, which is grouped by label.
-  const claims =
-    limit > 0 && limit < all.length
-      ? Array.from({ length: limit }, (_, i) => all[Math.floor((i * all.length) / limit)])
-      : all;
+  const claims = pickClaims(parseClaims(readFileSync(file, "utf8")), option("from", ""), limit);
   const modes: Mode[] = modeOption === "both" ? ["open", "blocked"] : [modeOption as Mode];
   const jobs = claims.flatMap((claim) => modes.map((mode) => ({ claim, mode })));
-  const results: ClaimResult[] = new Array(jobs.length);
+  const finished: Array<ClaimResult | undefined> = new Array(jobs.length);
 
   trackUsage();
   let next = 0;
+  let outOfCredit = false;
   await Promise.all(
     Array.from({ length: PARALLEL }, async () => {
-      while (next < jobs.length) {
+      while (next < jobs.length && !outOfCredit) {
         const index = next++;
         const { claim, mode } = jobs[index];
-        results[index] = await checkClaim(claim, mode);
-        console.log(`${claim.id} ${mode}: ${results[index].band ?? results[index].error} | judge: ${results[index].judge?.band ?? "failed"}`);
+        const result = await checkClaim(claim, mode);
+        if (/no credits|insufficient_quota|exceeded your current quota/i.test(`${result.error} ${result.judgeError}`)) {
+          // Every later check would fail too. Leave this one out, to run again.
+          outOfCredit = true;
+          return;
+        }
+        finished[index] = result;
+        console.log(`${claim.id} ${mode}: ${result.band ?? result.error} | judge: ${result.judge?.band ?? "failed"}`);
       }
     })
   );
 
-  const report = formatReport(results, usage);
+  const results = finished.filter((result) => result !== undefined);
+  let report = formatReport(results, usage);
+  if (outOfCredit) {
+    const missing = jobs[finished.findIndex((result) => result === undefined)].claim.id;
+    report = `**Stopped early: the OpenAI account is out of credit.** Add credit, then run again starting from ${missing}.\n\n${report}`;
+    process.exitCode = 1;
+  }
   const folder = path.join("benchmark", "results");
   mkdirSync(folder, { recursive: true });
   writeFileSync(path.join(folder, "report.md"), report);
