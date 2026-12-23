@@ -4,6 +4,11 @@ name: Accuracy test
 on:
   workflow_dispatch:
     inputs:
+      claims:
+        description: Which claims to use
+        type: choice
+        options: [pilot, new]
+        default: pilot
       limit:
         description: How many claims to test (0 means all of them)
         default: "3"
@@ -33,9 +38,10 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_TEXT_MODEL: ${{ secrets.OPENAI_TEXT_MODEL }}
+          CLAIMS: ${{ inputs.claims }}
           LIMIT: ${{ inputs.limit }}
           MODE: ${{ inputs.mode }}
-        run: npm run test:accuracy -- "--limit=$LIMIT" "--mode=$MODE"
+        run: npm run test:accuracy -- "--file=benchmark/$CLAIMS-claims.csv" "--limit=$LIMIT" "--mode=$MODE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

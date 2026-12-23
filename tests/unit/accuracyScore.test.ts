@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { GroundingResult } from "@/lib/groundedFactCheck";
 import type { AssessmentBand } from "@/lib/trustAssessment";
-import { checkJudgement, JudgePage } from "@/scripts/accuracy/judge";
+import { checkJudgement, JudgePage, numberSentences } from "@/scripts/accuracy/judge";
 import { asJudged, ClaimResult, compareMethods, HumanLabel, keepConfirmed, parseClaims, parseCsv, rate, summarize } from "@/scripts/accuracy/score";
 
 function result(label: HumanLabel, band: AssessmentBand | null): ClaimResult {
@@ -63,11 +63,14 @@ describe("the claims file", () => {
   it("reads quotes and commas inside cells", () => {
     expect(parseCsv('a,b\r\n"x, ""y""",z\r\n')).toEqual([{ a: 'x, "y"', b: "z" }]);
   });
-  it("is valid and balanced", () => {
-    const claims = parseClaims(readFileSync("benchmark/pilot-claims.csv", "utf8"));
+  it.each([
+    ["pilot", [10, 10, 4]],
+    ["new", [20, 20, 4]],
+  ])("the %s claims are valid and balanced", (name, expected) => {
+    const claims = parseClaims(readFileSync(`benchmark/${name}-claims.csv`, "utf8"));
     const count = (label: HumanLabel) => claims.filter((claim) => claim.label === label).length;
-    expect([count("true"), count("false"), count("mixed")]).toEqual([10, 10, 4]);
-    expect(new Set(claims.map((claim) => claim.claim)).size).toBe(24);
+    expect([count("true"), count("false"), count("mixed")]).toEqual(expected);
+    expect(new Set(claims.map((claim) => claim.claim)).size).toBe(claims.length);
   });
   it("rejects an unknown label", () => {
     expect(() => parseClaims("id,claim,label,url\n1,c,maybe,https://a.com")).toThrow("label");
@@ -92,30 +95,38 @@ describe("keepConfirmed", () => {
 describe("the trial judge", () => {
   const sentence = "The bureau recorded growth of 3.4 percent in 2024.";
   const page = (id: number, domain: string): JudgePage => ({ id, domain, title: "", excerpt: `Intro. ${sentence} End.` });
-  const judged = (verdict: string, pages: JudgePage[], quotes = pages.map(({ id }) => ({ id, quote: sentence }))) =>
-    checkJudgement({ verdict, explanation: "e", questions: [], quotes }, pages);
+  // Sentence 2 of each three-sentence page is the one that matters.
+  const judged = (verdict: string, pages: JudgePage[], cited: unknown[] = pages.map((_, i) => i * 3 + 2)) =>
+    checkJudgement({ verdict, explanation: "e", questions: [], sentences: cited }, numberSentences(pages).sentences);
 
-  it("accepts a clear verdict quoted from a recognised source", () => {
-    expect(judged("refuted", [page(0, "nigerianstat.gov.ng")])).toMatchObject({ band: "contradicted", overruled: null });
+  it("numbers sentences across pages without breaking decimals", () => {
+    const { texts, sentences } = numberSentences([page(0, "a.org"), page(1, "b.org")]);
+    expect(texts[1]).toBe(`[4] Intro.\n[5] ${sentence}\n[6] End.`);
+    expect(sentences[4]).toEqual({ domain: "b.org", quote: sentence });
+  });
+
+  it("does not join text across a gap", () => {
+    const gap = { ...page(0, "a.org"), excerpt: "It fell to [...] forty in May." };
+    expect(numberSentences([gap]).sentences.map(({ quote }) => quote)).toEqual(["It fell to", "forty in May."]);
+  });
+
+  it("accepts a clear verdict resting on a recognised source", () => {
+    const result = judged("refuted", [page(0, "nigerianstat.gov.ng")]);
+    expect(result).toMatchObject({ band: "contradicted", overruled: null });
+    expect(result.quotes).toEqual([{ domain: "nigerianstat.gov.ng", quote: sentence }]);
     expect(judged("supported", [page(0, "punchng.com")]).band).toBe("weakly_supported");
   });
 
-  it("overrules a clear verdict without an exact quote", () => {
-    const made = [{ id: 0, quote: "Growth was three and a half percent." }];
-    const result = judged("supported", [page(0, "punchng.com")], made);
-    expect(result.band).toBe("insufficient_evidence");
-    expect(result.quotes).toEqual([]);
-    expect(result.overruled).toContain("no exact quote");
+  it.each([[[]], [[0, -1, 99, 1.5, "2", null]]])("overrules a clear verdict citing %j", (cited) => {
+    const result = judged("supported", [page(0, "punchng.com")], cited);
+    expect(result).toMatchObject({ band: "insufficient_evidence", quotes: [] });
+    expect(result.overruled).toContain("no sentence");
   });
 
   it("needs two publishers when none is recognised", () => {
     expect(judged("refuted", [page(0, "example.com")]).band).toBe("insufficient_evidence");
     expect(judged("refuted", [page(0, "example.com"), page(1, "blog.example.com")]).band).toBe("insufficient_evidence");
     expect(judged("refuted", [page(0, "example.com"), page(1, "example.net")]).band).toBe("contradicted");
-  });
-
-  it("does not credit a quote to a page it is not on", () => {
-    expect(judged("supported", [page(0, "punchng.com")], [{ id: 7, quote: sentence }]).quotes).toEqual([]);
   });
 
   it("fails on an unknown verdict instead of guessing", () => {
