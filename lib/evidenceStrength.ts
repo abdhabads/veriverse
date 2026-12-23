@@ -64,24 +64,22 @@ function temporalFitFor(
   publishedAt: Date | null,
   temporalScope: TemporalScope
 ): { fit: number; certain: boolean; reason: string } {
+  // A missing date lowers confidence, below, and gets a middle fit: it must
+  // not look worse than a source known to be old, or better than one known to
+  // be fresh. This holds whether or not the claim names a period, because most
+  // pages give no date we can read.
+  if (!publishedAt) {
+    return { fit: 0.9, certain: false, reason: "No publish date, so its fit in time is unknown." };
+  }
+
   if (temporalScope.type !== "specific") {
     // No stated target period - fall back to general freshness relative to
     // now, since a decade-old article about an evergreen-sounding claim is
     // still objectively less useful than a recent one.
-    // A missing date lowers confidence, below, and gets the middle fit here:
-    // it must not look worse than a source known to be old, or better than
-    // one known to be fresh.
-    if (!publishedAt) {
-      return { fit: 0.9, certain: false, reason: "No publish date, so freshness is unknown." };
-    }
     const ageMs = Date.now() - publishedAt.getTime();
     if (ageMs < ONE_YEAR_MS) return { fit: 1, certain: true, reason: "Published within the last year." };
     if (ageMs < 3 * ONE_YEAR_MS) return { fit: 0.9, certain: true, reason: "Published 1-3 years ago." };
     return { fit: 0.75, certain: true, reason: "Published more than 3 years ago." };
-  }
-
-  if (!publishedAt) {
-    return { fit: 0.5, certain: false, reason: "Claim states a specific period but this source has no publish date." };
   }
 
   const targetYear = Number((temporalScope.value || "").slice(0, 4));
@@ -89,10 +87,13 @@ function temporalFitFor(
   if (!Number.isFinite(targetYear)) {
     return { fit: 0.5, certain: false, reason: "Claim's stated period could not be parsed." };
   }
-  const diff = Math.abs(publishedYear - targetYear);
-  if (diff === 0) return { fit: 1, certain: true, reason: "Published in the claim's stated period." };
-  if (diff === 1) return { fit: 0.7, certain: true, reason: "Published within a year of the claim's stated period." };
-  return { fit: 0.3, certain: true, reason: `Published ${diff} years from the claim's stated period.` };
+  // Figures for a period usually come out after it, so a later page can still
+  // settle the claim. A page from well before the period cannot.
+  const yearsBefore = targetYear - publishedYear;
+  if (yearsBefore === 0) return { fit: 1, certain: true, reason: "Published in the claim's stated period." };
+  if (yearsBefore < 0) return { fit: 0.9, certain: true, reason: "Published after the claim's stated period." };
+  if (yearsBefore === 1) return { fit: 0.7, certain: true, reason: "Published the year before the claim's stated period." };
+  return { fit: 0.3, certain: true, reason: `Published ${yearsBefore} years before the claim's stated period.` };
 }
 
 function jurisdictionFitFor(

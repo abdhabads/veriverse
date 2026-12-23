@@ -132,6 +132,65 @@ describe("claim verdicts", () => {
   });
 });
 
+describe("claims that name a period", () => {
+  const IN_2022 = { ...NIGERIA, temporalScope: { type: "specific" as const, value: "2022" } };
+  const verdict = (items: EvidenceRow[]) =>
+    computeTrustAssessmentFromEvidence(items, IN_2022).assessmentBand;
+
+  it("an unknown publish date does not sink a credible source", () => {
+    expect(verdict(rows("journalistic", "contradicts", 1))).toBe("contradicted");
+    expect(verdict(rows("institutional", "supports", 3))).toBe("well_supported");
+  });
+
+  it("a later report can settle a claim about an earlier period", () => {
+    const later = { publishedAt: new Date("2025-06-01") };
+    expect(verdict(rows("government", "contradicts", 1, later))).toBe("contradicted");
+  });
+
+  it("a page from years before the period cannot", () => {
+    const earlier = { publishedAt: new Date("2018-06-01") };
+    expect(verdict(rows("government", "contradicts", 2, earlier))).toBe("insufficient_evidence");
+  });
+});
+
+describe("contradictions without a quote", () => {
+  const unread = { evidenceText: null, stanceConfidence: 0.65 };
+
+  it("one is not enough to contradict a claim", () => {
+    expect(band(rows("institutional", "contradicts", 1, unread))).toBe("insufficient_evidence");
+  });
+
+  it("one does not undo good support", () => {
+    const items = [
+      ...rows("journalistic", "supports", 3),
+      ...rows("institutional", "contradicts", 1, unread),
+    ];
+    expect(band(items)).toBe("well_supported");
+  });
+
+  it("two independent ones are enough", () => {
+    expect(band(rows("institutional", "contradicts", 2, unread))).toBe("contradicted");
+  });
+});
+
+describe("weak evidence on both sides", () => {
+  it("is not support when as many or more sources disagree", () => {
+    const support = rows("unknown", "supports", 1);
+    expect(band([...support, ...rows("unknown", "contradicts", 1)])).toBe("insufficient_evidence");
+    expect(band([...support, ...rows("unknown", "contradicts", 3)])).toBe("insufficient_evidence");
+  });
+
+  it("still leans towards support when most sources agree", () => {
+    const items = [...rows("unknown", "supports", 3), ...rows("unknown", "contradicts", 1)];
+    expect(band(items)).toBe("weakly_supported");
+  });
+
+  it("does not outweigh a credible source", () => {
+    const items = [...rows("journalistic", "supports", 1), ...rows("unknown", "contradicts", 3)];
+    expect(band(items)).toBe("weakly_supported");
+  });
+});
+
 describe("post scoring", () => {
   const source = (domain: string, stance: "supports" | "contradicts") => ({ domain, stance });
 

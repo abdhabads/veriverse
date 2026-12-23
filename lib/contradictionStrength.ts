@@ -73,7 +73,10 @@ export function assessClaimContradictionStrength(
 ): ClaimContradictionStrengthResult {
   const contradicting = items.filter((item) => item.stance === "contradicts");
 
-  const bestByGroup = new Map<string, { tier: ContradictionTier; strength: EvidenceItemStrength }>();
+  const bestByGroup = new Map<
+    string,
+    { tier: ContradictionTier; strength: EvidenceItemStrength; quoted: boolean }
+  >();
   for (const item of contradicting) {
     // One item per group is counted below, so duplicates need no discount.
     const strength = assessEvidenceItemStrength(item, 1, claimContext);
@@ -86,13 +89,17 @@ export function assessClaimContradictionStrength(
       tierRank[tier] > tierRank[current.tier] ||
       (tierRank[tier] === tierRank[current.tier] && strength.score > current.strength.score)
     ) {
-      bestByGroup.set(item.independenceGroup, { tier, strength });
+      bestByGroup.set(item.independenceGroup, { tier, strength, quoted: Boolean(item.evidenceText) });
     }
   }
 
   const entries = Array.from(bestByGroup.values());
-  const directCount = entries.filter((entry) => entry.tier === "direct").length;
-  const weakCount = entries.filter((entry) => entry.tier === "weak_indirect").length;
+  const direct = entries.filter((entry) => entry.tier === "direct");
+  // With no quote, the stance is only what the search step reported about a
+  // page nobody could check. One such source is a signal, not a contradiction.
+  const loneUnquoted = direct.length === 1 && !direct[0].quoted;
+  const directCount = loneUnquoted ? 0 : direct.length;
+  const weakCount = entries.length - directCount;
 
   let band: ContradictionStrengthBand = "none";
   if (directCount >= 2) band = "strong";

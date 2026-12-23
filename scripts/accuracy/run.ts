@@ -106,7 +106,7 @@ async function checkClaim(claim: BenchmarkClaim, mode: Mode): Promise<ClaimResul
       sources: grounding.groundingSources.map(({ domain, stance, stanceEvidence }) => ({
         domain,
         stance,
-        quoted: Boolean(stanceEvidence),
+        quote: stanceEvidence,
       })),
       seconds: seconds(),
       error: null,
