@@ -81,6 +81,7 @@ export type Post = {
   // Optional/nullable - absent for question/instruction content and posts
   // created before Sprint 2's claim resolution existed.
   claimId?: string | null;
+  claimBand?: string | null;
   status:
     | "unverified"
     | "verified"
@@ -484,6 +485,7 @@ export default function PostCard({
                 contradictionCount={post.contradictionCount}
                 groundingSources={post.groundingSources}
                 contentType={post.contentType}
+                claimBand={post.claimBand}
               />
             </div>
             <VerificationBadge
@@ -493,6 +495,7 @@ export default function PostCard({
               contradictionCount={post.contradictionCount}
               groundingSources={post.groundingSources}
               contentType={post.contentType}
+              claimBand={post.claimBand}
               showScore
             />
             {post.claimId && (
@@ -514,6 +517,7 @@ export default function PostCard({
             groundingSources={post.groundingSources}
             groundingStatus={post.groundingStatus}
             contentType={post.contentType}
+            claimBand={post.claimBand}
           />
         )}
 

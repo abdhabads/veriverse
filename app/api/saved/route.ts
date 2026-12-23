@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { connectDB } from "@/lib/mongodb";
 import SavedPost from "@/models/SavedPost";
 import { getUserFromRequest } from "@/lib/auth";
@@ -21,9 +22,11 @@ export async function GET(req: Request) {
       })
       .sort({ createdAt: -1 });
 
+    const posts = await withClaimVerdicts(saved.map((item) => item.post));
+
     return NextResponse.json({
       success: true,
-      saved,
+      saved: saved.map((item, index) => ({ ...item.toObject(), post: posts[index] })),
     });
   } catch {
     return NextResponse.json({ success: false, message: "Failed to fetch saved posts" }, { status: 500 });

@@ -1,3 +1,4 @@
+import { getClaimAssessmentPresentation } from "@/lib/claimPresentation";
 import type { TrustIconName } from "@/components/TrustIcons";
 
 export type GroundingSourceLike = {
@@ -81,10 +82,16 @@ export type TrustVerdictInput = {
   contradictionCount?: number;
   groundingSources?: GroundingSourceLike[];
   contentType?: "claim" | "question" | "instruction" | "rhetorical_claim" | string;
+  // The current verdict of the claim this post makes, when there is one. See
+  // lib/postClaimVerdicts.ts.
+  claimBand?: string | null;
 };
 
 export const NOT_A_CLAIM_DETAIL =
   "This reads as a question or instruction rather than a claim - VeriVerse verifies factual assertions. Try rephrasing as a statement to get a verification check.";
+
+const CLAIM_VERDICT_DETAIL = "The verdict for the claim in this post. Open the claim to see why.";
+export const CLAIM_VERDICT_PRIORITY = 55;
 
 export function shouldShowRawTrustStatus(status: string): boolean {
   return ![
@@ -95,7 +102,7 @@ export function shouldShowRawTrustStatus(status: string): boolean {
 }
 
 export function getTrustVerdict(input: TrustVerdictInput): TrustVerdict {
-  const { status, expertDecision, verificationScore, contradictionCount, groundingSources, contentType } = input;
+  const { status, expertDecision, verificationScore, contradictionCount, groundingSources, contentType, claimBand } = input;
 
   // Expert decisions always take highest priority
   if (expertDecision === "verified") {
@@ -116,8 +123,19 @@ export function getTrustVerdict(input: TrustVerdictInput): TrustVerdict {
     return { label: "Under Appeal", icon: "clipboard", tone: "review", priority: 75 };
   }
 
+  // A post about a checked claim shows that claim's verdict, not a count of its
+  // own sources, so the post and the claim page always agree. Expert decisions
+  // and reviews, above, still come first. A moderation flag, below, is only
+  // outranked by "Contradicted", as it is for source-based verdicts.
+  const claimVerdict = claimBand
+    ? { ...getClaimAssessmentPresentation(claimBand), detail: CLAIM_VERDICT_DETAIL }
+    : null;
+  if (claimVerdict && claimBand === "contradicted") {
+    return { ...claimVerdict, priority: 70 };
+  }
+
   // Contradiction evidence overrides score-based verdicts
-  const hasContradiction = hasContradictoryEvidence({ contradictionCount, groundingSources });
+  const hasContradiction = !claimVerdict && hasContradictoryEvidence({ contradictionCount, groundingSources });
   if (hasContradiction) {
     return { label: "Contradicted", icon: "alert", tone: "negative", priority: 70 };
   }
@@ -142,6 +160,8 @@ export function getTrustVerdict(input: TrustVerdictInput): TrustVerdict {
       detail: NOT_A_CLAIM_DETAIL,
     };
   }
+
+  if (claimVerdict) return { ...claimVerdict, priority: CLAIM_VERDICT_PRIORITY };
 
   // Evidence-based verdicts. A null score means assessment genuinely hasn't
   // occurred yet ("Unverified"); any non-null score means evaluation DID

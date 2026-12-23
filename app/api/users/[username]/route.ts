@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { connectDB } from "@/lib/mongodb";
 import User from "@/models/User";
 import Post from "@/models/Post";
@@ -42,7 +43,7 @@ export async function GET(req: Request, context: RouteContext) {
     return NextResponse.json({
       success: true,
       user,
-      posts,
+      posts: await withClaimVerdicts(posts),
       contribution,
     });
   } catch {

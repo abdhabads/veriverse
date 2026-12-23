@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { connectDB } from "@/lib/mongodb";
 import User from "@/models/User";
 import Post from "@/models/Post";
@@ -40,7 +41,10 @@ export async function GET(req: Request) {
     }
 
     const posts = await Post.find({ author: user._id })
-      .select("content status createdAt trustDecisionVersion")
+      .select(
+        "content status createdAt trustDecisionVersion claimId expertDecision verificationScore " +
+          "contradictionCount supportCount groundingStatus contentType"
+      )
       .sort({ createdAt: -1 })
       .limit(100);
 
@@ -63,7 +67,7 @@ export async function GET(req: Request) {
         moderationStatus: user.moderationStatus,
         suspendedUntil: user.suspendedUntil,
       },
-      posts,
+      posts: await withClaimVerdicts(posts),
       contribution,
     });
   } catch {

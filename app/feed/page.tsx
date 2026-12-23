@@ -502,6 +502,7 @@ export default function FeedPage() {
           contradictionCount: post.contradictionCount,
           groundingSources: post.groundingSources,
           contentType: post.contentType,
+          claimBand: post.claimBand,
         }).label === verdictFilter;
 
       return matchesSearch && matchesVerdict;
@@ -901,6 +902,10 @@ export default function FeedPage() {
                           could name something a card would never actually
                           display. */}
                       <optgroup label="Verdict">
+                        <option value="Well Supported">Well Supported</option>
+                        <option value="Weakly Supported">Weakly Supported</option>
+                        <option value="Contested">Contested</option>
+                        <option value="Insufficient Evidence">Insufficient Evidence</option>
                         <option value="Strongly Supported">Strongly Supported</option>
                         <option value="Supported">Supported</option>
                         <option value="Weak Evidence">Weak Evidence</option>

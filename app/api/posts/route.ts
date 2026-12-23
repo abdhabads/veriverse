@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { connectDB } from "@/lib/mongodb";
 import Post from "@/models/Post";
 import { getUserIdFromRequest, requireActiveUser } from "@/lib/auth";
@@ -150,8 +151,9 @@ export async function POST(req: Request) {
       console.error("Referral activation check failed after post creation:", referralError);
     }
 
+    const [postWithVerdict] = await withClaimVerdicts([post]);
     const normalizedPost = {
-      ...post.toObject(),
+      ...postWithVerdict,
       likesCount: Number(post.likesCount || 0),
       repostsCount: Number(post.repostsCount || 0),
       accurateVotes: Number(post.accurateVotes || 0),
@@ -213,7 +215,7 @@ export async function GET(req: Request) {
       .sort({ createdAt: -1 })
       .limit(20);
 
-    const normalizedPosts = posts.map((post: any) => {
+    const normalizedPosts = (await withClaimVerdicts(posts)).map((post) => {
       const likesCount = Number(post.likesCount || 0);
       const repostsCount = Number(post.repostsCount || 0);
       const accurateVotes = Number(post.accurateVotes || 0);
@@ -228,7 +230,7 @@ export async function GET(req: Request) {
       const score = engagement - freshness;
 
       return {
-        ...post.toObject(),
+        ...post,
         likesCount,
         repostsCount,
         accurateVotes,
