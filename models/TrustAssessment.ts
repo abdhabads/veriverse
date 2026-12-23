@@ -35,6 +35,30 @@ const ContradictionStrengthDimensionSchema = new Schema(
   { _id: false }
 );
 
+// Set when lib/claimJudge.ts decided the band. The strength and contradiction
+// fields then still describe the individual sources, but not the verdict.
+const JudgementSchema = new Schema(
+  {
+    explanation: { type: String, default: "" },
+    quotes: {
+      type: [
+        new Schema(
+          { url: { type: String, required: true }, domain: String, quote: { type: String, required: true } },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+    // Internal, for checking the judge's work.
+    questions: {
+      type: [new Schema({ question: String, answer: String }, { _id: false })],
+      default: [],
+    },
+    overruled: { type: String, default: null },
+  },
+  { _id: false }
+);
+
 const TrustAssessmentSchema = new Schema(
   {
     claim: {
@@ -101,6 +125,8 @@ const TrustAssessmentSchema = new Schema(
       type: [String],
       default: [],
     },
+
+    judgement: { type: JudgementSchema, default: null },
 
     modelVersion: {
       type: String,

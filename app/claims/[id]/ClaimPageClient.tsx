@@ -289,6 +289,35 @@ export default function ClaimPageClient({ id }: { id: string }) {
                   ))}
                 </ul>
               )}
+              {data.explanation.quotes && (
+                <>
+                  {data.explanation.quotes.length > 0 && (
+                    <ul className="space-y-3" data-testid="claim-judge-quotes">
+                      {data.explanation.quotes.map((item, index) => (
+                        <li
+                          key={`${item.url}-${index}`}
+                          className="rounded-2xl border border-veriverse-border bg-white/70 px-3 py-3"
+                        >
+                          <p className="break-words text-xs italic leading-5 text-veriverse-dark/70">
+                            &ldquo;{item.quote}&rdquo;
+                          </p>
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="vv-link-accent mt-1 inline-block break-all text-xs font-medium"
+                          >
+                            {item.domain}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="mt-3 text-[11px] text-slate-500">
+                    AI wrote this explanation and can make mistakes. Any quotes are copied from the linked pages.
+                  </p>
+                </>
+              )}
             </div>
           )}
 
@@ -312,8 +341,12 @@ export default function ClaimPageClient({ id }: { id: string }) {
               <div id="claim-evidence-panel" className="mt-3">
                 {data.evidence.supporting.length === 0 && data.evidence.contradicting.length === 0 ? (
                   <EmptyState
-                    title="No evidence yet"
-                    description="No supporting or contradicting sources have been attached to this claim yet."
+                    title={data.explanation?.quotes?.length ? "No other sources" : "No evidence yet"}
+                    description={
+                      data.explanation?.quotes?.length
+                        ? "The sentences behind this verdict are shown above."
+                        : "No supporting or contradicting sources have been attached to this claim yet."
+                    }
                   />
                 ) : (
                   (() => {

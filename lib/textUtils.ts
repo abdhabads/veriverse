@@ -31,6 +31,37 @@ export function normalizeForQuoteMatch(text: string): string {
     .trim();
 }
 
+// The part of a long quote closest to `focus`, at most `max` characters, cut
+// between words and marked where text was left out.
+export function excerptAround(quote: string, focus: string, max: number): string {
+  const text = quote.replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+
+  const words = text.split(" ");
+  const terms = new Set(focus.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+  const matches = words.map((word) =>
+    (word.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((term) => terms.has(term))
+  );
+
+  // Each window starts a few words before a match, so it does not open with a
+  // page's menu.
+  let best = { start: 0, end: 0, score: -1 };
+  matches.forEach((found, index) => {
+    if (found.length === 0) return;
+    const start = Math.max(0, index - 3);
+    const seen = new Set<string>();
+    let end = start;
+    for (let length = 0; end < words.length && length + words[end].length + 1 <= max; end += 1) {
+      length += words[end].length + 1;
+      matches[end].forEach((term) => seen.add(term));
+    }
+    if (seen.size > best.score) best = { start, end, score: seen.size };
+  });
+  if (best.end === best.start) return truncateAtSentence(text, max);
+  const part = words.slice(best.start, best.end).join(" ");
+  return `${best.start > 0 ? "... " : ""}${part}${best.end < words.length ? " ..." : ""}`;
+}
+
 // Splits text into sentences without breaking numbers such as 24.5%. Joining
 // the parts gives back the original text. For server code: some older browsers
 // do not have Intl.Segmenter.

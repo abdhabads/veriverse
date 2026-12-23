@@ -14,6 +14,7 @@ import {
   getClaimAssessmentPresentation,
   getClaimSummarySentence,
   getClaimExplanation,
+  getJudgedExplanation,
   getClaimUncertainty,
   getAssessmentChangeNarrative,
   boundEvidenceBuckets,
@@ -137,14 +138,17 @@ export async function GET(req: Request, context: RouteContext) {
           supportingCount,
           contradictingCount,
           contextCount,
-        }),
+        }, Boolean(currentAssessment.judgement)),
       };
 
       // P4.1: "Why this assessment" - built only from the same authoritative
       // TrustAssessment row's already-typed numeric/enum fields (never its
       // internal reasons arrays - see lib/claimPresentation.ts's header on
       // getClaimExplanation). No new query, no recalculation, no AI call.
-      explanationPayload = getClaimExplanation({
+      // A judged verdict comes with its own explanation and quotes.
+      explanationPayload = currentAssessment.judgement
+        ? getJudgedExplanation(currentAssessment.judgement, claim.canonicalText)
+        : getClaimExplanation({
         assessmentBand: currentAssessment.assessmentBand,
         independentSupportingCount: currentAssessment.evidenceStrength?.independentSupportingCount || 0,
         directContradictionCount: currentAssessment.contradictionStrength?.directCount || 0,

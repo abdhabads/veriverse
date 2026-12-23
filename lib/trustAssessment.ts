@@ -13,8 +13,10 @@ import {
   ClaimContradictionStrengthResult,
 } from "@/lib/contradictionStrength";
 import { assessVerificationConfidence, VerificationConfidenceResult } from "@/lib/verificationConfidence";
-import { computeIndependenceGroups, countDistinctGroups } from "@/lib/sourceIndependence";
+import { computeIndependenceGroups, countDistinctGroups, normalizeDomainForGrouping } from "@/lib/sourceIndependence";
 import { TemporalScope } from "@/lib/claimNormalization";
+import { CLAIM_JUDGE_VERSION, type Judgement } from "@/lib/claimJudge";
+import { classifySourceType } from "@/lib/sourceAuthority";
 
 // Bump this whenever the scoring logic in evidenceStrength.ts /
 // contradictionStrength.ts / verificationConfidence.ts changes meaningfully -
@@ -195,14 +197,64 @@ export async function computeTrustAssessment(claimId: string): Promise<TrustAsse
   return computeTrustAssessmentFromEvidence(items, claimContext);
 }
 
+// How sure to sound about a judged verdict: how many separate publishers it
+// quotes, and whether one of them is recognised.
+export function judgedConfidence({ band, quotes }: Judgement): {
+  level: VerificationConfidenceResult["level"];
+  score: number;
+  reasons: string[];
+} {
+  const publishers = new Set(quotes.map(({ domain }) => normalizeDomainForGrouping(domain))).size;
+  const recognised = quotes.some(
+    ({ domain }) => !["unknown", "user_generated"].includes(classifySourceType(domain))
+  );
+  const reasons = [`The judge quoted ${publishers} publisher(s).`];
+  if (band === "insufficient_evidence" || publishers === 0) return { level: "low", score: 0.3, reasons };
+  return publishers >= 3 && recognised
+    ? { level: "high", score: 0.8, reasons }
+    : { level: "moderate", score: 0.6, reasons };
+}
+
+// Whether a repeat check should replace a claim's stored assessment.
+export async function shouldReassess(params: {
+  claimId: string;
+  hasNewEvidence: boolean;
+  judgement: Judgement | null;
+  judgeEnabled: boolean;
+}): Promise<boolean> {
+  const { claimId, hasNewEvidence, judgement, judgeEnabled } = params;
+  if (!judgeEnabled) return hasNewEvidence;
+
+  const claim = await Claim.findById(claimId).select("currentAssessmentVersion");
+  const stored = claim
+    ? await TrustAssessment.findOne({
+        claim: claim._id,
+        claimAssessmentVersion: claim.currentAssessmentVersion,
+      }).select("assessmentBand judgement")
+    : null;
+  if (!stored?.judgement) return hasNewEvidence || (Boolean(stored) && judgement !== null);
+
+  // The judge failed or could not settle it this time. That says nothing new
+  // about the claim, so an earlier judged answer stands.
+  if (!judgement) return false;
+  if (judgement.band === "insufficient_evidence") {
+    return hasNewEvidence && stored.assessmentBand === "insufficient_evidence";
+  }
+  return hasNewEvidence || stored.assessmentBand === "insufficient_evidence";
+}
+
 // Idempotent: (claim, claimAssessmentVersion) is uniquely indexed, so a
 // retried call for a version that already has an assessment returns the
 // existing row rather than erroring or duplicating it.
-export async function buildAndPersistTrustAssessment(claimId: string): Promise<any> {
+export async function buildAndPersistTrustAssessment(
+  claimId: string,
+  judgement: Judgement | null = null
+): Promise<any> {
   const claim = await Claim.findById(claimId);
   if (!claim) return null;
 
   const computation = await computeTrustAssessment(claimId);
+  const confidence = judgement ? judgedConfidence(judgement) : computation.verificationConfidence;
 
   try {
     return await TrustAssessment.create({
@@ -223,16 +275,22 @@ export async function buildAndPersistTrustAssessment(claimId: string): Promise<a
         reasons: computation.contradictionStrength.reasons,
       },
       verificationConfidence: {
-        level: computation.verificationConfidence.level,
-        score: computation.verificationConfidence.score,
-        reasons: computation.verificationConfidence.reasons,
+        level: confidence.level,
+        score: confidence.score,
+        reasons: confidence.reasons,
       },
       supportingEvidenceIds: computation.supportingEvidenceIds,
       contradictingEvidenceIds: computation.contradictingEvidenceIds,
       unresolvedEvidenceIds: computation.unresolvedEvidenceIds,
-      assessmentBand: computation.assessmentBand,
+      assessmentBand: judgement?.band ?? computation.assessmentBand,
       assessmentReasons: computation.assessmentReasons,
-      modelVersion: TRUST_ASSESSMENT_MODEL_VERSION,
+      judgement: judgement && {
+        explanation: judgement.explanation,
+        quotes: judgement.quotes,
+        questions: judgement.questions,
+        overruled: judgement.overruled,
+      },
+      modelVersion: judgement ? CLAIM_JUDGE_VERSION : TRUST_ASSESSMENT_MODEL_VERSION,
     });
   } catch (err: unknown) {
     if ((err as { code?: number })?.code === 11000) {

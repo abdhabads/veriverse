@@ -161,7 +161,7 @@ async function toPartnerResponse(response: Response, partner: PartnerIdentity): 
           supportingCount,
           contradictingCount,
           contextCount,
-        }),
+        }, Boolean(currentAssessment.judgement)),
       };
     }
   }

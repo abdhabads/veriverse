@@ -1,7 +1,7 @@
 // Pure scoring for the accuracy test: no network, no files.
 import type { GroundingResult } from "@/lib/groundedFactCheck";
 import type { AssessmentBand } from "@/lib/trustAssessment";
-import type { Judgement } from "./judge";
+import type { Judgement } from "@/lib/claimJudge";
 
 export type HumanLabel = "true" | "false" | "mixed";
 export type Mode = "open" | "blocked";
@@ -22,7 +22,7 @@ export type ClaimResult = {
   claim: BenchmarkClaim;
   mode: Mode;
   band: AssessmentBand | null; // null when the check failed
-  // The trial method, on the same pages. Null when it failed.
+  // The judge's verdict on the same pages. Null when it failed.
   judge: Judgement | null;
   judgeError: string | null;
   sources: Array<{ domain: string; stance: string; quote: string | null }>;
@@ -190,7 +190,7 @@ const MODE_TITLE: Record<Mode, string> = {
 
 type Usage = { requests: number; inputTokens: number; outputTokens: number; searches: number };
 
-// The same results, scored by the trial method's verdict.
+// The same results, scored by the judge's verdict.
 export function asJudged(results: ClaimResult[]): ClaimResult[] {
   return results.map((result) => ({ ...result, band: result.judge?.band ?? null }));
 }
@@ -226,7 +226,7 @@ export function formatReport(results: ClaimResult[], usage: Usage): string {
     lines.push(
       `## ${MODE_TITLE[mode]}`,
       "",
-      "| Measure | Current method | AI judge (trial) |",
+      "| Measure | Source scoring (backup) | AI judge (live) |",
       "|---|---|---|",
       row("Right when it gave an answer", (s) => formatRate(s.accuracyWhenAnswered)),
       row("Gave an answer", (s) => formatRate(s.answered)),
@@ -237,7 +237,7 @@ export function formatReport(results: ClaimResult[], usage: Usage): string {
       row("Checks that failed", (s) => s.failed),
       row("Mixed claims, not scored", mixed),
       "",
-      `Only the judge was right: ${gained.join(", ") || "none"}. Only the current method was right: ${lost.join(", ") || "none"}.`,
+      `Only the judge was right: ${gained.join(", ") || "none"}. Only source scoring was right: ${lost.join(", ") || "none"}.`,
       ""
     );
   }
@@ -245,7 +245,7 @@ export function formatReport(results: ClaimResult[], usage: Usage): string {
   lines.push(
     "## Every claim",
     "",
-    "| ID | Mode | Human | Current method | AI judge | Sources | Seconds | Claim |",
+    "| ID | Mode | Human | Source scoring | AI judge | Sources | Seconds | Claim |",
     "|---|---|---|---|---|---|---|---|"
   );
   for (const { claim, mode, band, judge, judgeError, sources, seconds, error } of results) {
@@ -269,7 +269,7 @@ export function formatReport(results: ClaimResult[], usage: Usage): string {
   if (differs.length > 0) lines.push("", "## Where either method differs from the human verdict", "");
   for (const { claim, mode, band, judge, sources } of differs) {
     lines.push(`- **${claim.id} ${mode}** (humans: ${claim.label}) ${claim.claim}`);
-    lines.push(`  - Current method: ${band}`);
+    lines.push(`  - Source scoring: ${band}`);
     for (const { domain, stance, quote } of sources) {
       if (quote) lines.push(`    - ${domain} (${stance}): "${cell(quote)}"`);
     }

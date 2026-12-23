@@ -1,15 +1,24 @@
-// A trial way of reaching a verdict, used only by the accuracy test. The site
-// scores each source and combines the scores. Here the model reads all the
-// pages together and names the numbered sentences it relies on, so every quote
-// is copied by code and cannot be misquoted.
+// Decides a claim's verdict. The model reads all the pages together and names
+// the numbered sentences it relies on, so every quote is copied by code and
+// cannot be misquoted. If this fails, the verdict falls back to scoring each
+// source (lib/trustAssessment.ts). scripts/accuracy measures both.
+import { logEvent } from "@/lib/logger";
 import { getOpenAIClient } from "@/lib/openai";
 import { classifySourceType } from "@/lib/sourceAuthority";
 import { normalizeDomainForGrouping } from "@/lib/sourceIndependence";
+import type { GroundingResult } from "@/lib/groundedFactCheck";
+import { checkSourcePages, defaultPageCheck } from "@/lib/sourcePageCheck";
+import { splitSentences } from "@/lib/textUtils";
 import type { AssessmentBand } from "@/lib/trustAssessment";
+import { withRetry, withTimeout } from "@/lib/withRetry";
 
-export type JudgePage = { id: number; domain: string; title: string; excerpt: string };
+// Bump when the prompt or the checks below change, and test again first.
+export const CLAIM_JUDGE_VERSION = "claim-judge-v1";
+const TIMEOUT_MS = 25_000;
 
-export type Sentence = { domain: string; quote: string };
+export type JudgePage = { url: string; domain: string; title: string; excerpt: string };
+
+export type Sentence = { url: string; domain: string; quote: string };
 
 export type Judgement = {
   band: AssessmentBand;
@@ -80,19 +89,18 @@ const list = (value: unknown) =>
   );
 
 const MAX_QUOTES = 6;
-const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
 
 // Gives every sentence on every page its own number, starting at 1. Returns the
 // numbered text for the model and the sentences to look its answer up in.
 export function numberSentences(pages: JudgePage[]): { texts: string[]; sentences: Sentence[] } {
   const sentences: Sentence[] = [];
-  const texts = pages.map(({ domain, excerpt }) =>
+  const texts = pages.map(({ url, domain, excerpt }) =>
     // "[...]" marks a gap, so text on either side is not one sentence.
     excerpt
       .split("[...]")
-      .flatMap((part) => Array.from(segmenter.segment(part), ({ segment }) => segment.trim()))
+      .flatMap((part) => splitSentences(part).map((sentence) => sentence.trim()))
       .filter((sentence) => /[\p{L}\p{N}]/u.test(sentence))
-      .map((quote) => `[${sentences.push({ domain, quote })}] ${quote}`)
+      .map((quote) => `[${sentences.push({ url, domain, quote })}] ${quote}`)
       .join("\n")
   );
   return { texts, sentences };
@@ -124,8 +132,10 @@ export function checkJudgement(answer: unknown, sentences: Sentence[]): Judgemen
     else if (!recognised && publishers < 2) overruled = `said ${verdict} from one unrecognised site`;
   }
 
+  const corroborated = band === "weakly_supported" && recognised && publishers >= 2;
+
   return {
-    band: overruled ? "insufficient_evidence" : band,
+    band: overruled ? "insufficient_evidence" : corroborated ? "well_supported" : band,
     explanation: text(parsed.explanation),
     questions: list(parsed.questions).map(({ question, answer: reply }) => ({
       question: text(question),
@@ -137,15 +147,6 @@ export function checkJudgement(answer: unknown, sentences: Sentence[]): Judgemen
 }
 
 export async function judgeClaim(claim: string, pages: JudgePage[]): Promise<Judgement> {
-  if (pages.length === 0) {
-    return {
-      band: "insufficient_evidence",
-      explanation: "No page could be read.",
-      questions: [],
-      quotes: [],
-      overruled: null,
-    };
-  }
   const model = process.env.OPENAI_TEXT_MODEL;
   if (!model) throw new Error("OPENAI_TEXT_MODEL is not set");
 
@@ -171,4 +172,80 @@ export async function judgeClaim(claim: string, pages: JudgePage[]): Promise<Jud
     ],
   });
   return checkJudgement(JSON.parse(response.output_text), sentences);
+}
+
+export const NO_READABLE_PAGES: Judgement = {
+  band: "insufficient_evidence",
+  explanation: "None of the pages found for this claim could be opened and read.",
+  questions: [],
+  quotes: [],
+  overruled: null,
+};
+
+// The off switch: CLAIM_JUDGE_ENABLED=false goes back to scoring each source.
+export function isClaimJudgeEnabled(): boolean {
+  return process.env.CLAIM_JUDGE_ENABLED !== "false";
+}
+
+export type JudgedGrounding = {
+  grounding: GroundingResult;
+  // Null when there was nothing to judge or the judge failed.
+  judgement: Judgement | null;
+  error: string | null;
+};
+
+async function attemptJudgement(
+  claim: string,
+  pages: JudgePage[],
+  judge: typeof judgeClaim
+): Promise<Omit<JudgedGrounding, "grounding">> {
+  try {
+    const judgement = await withRetry(
+      () => withTimeout(judge(claim, pages), TIMEOUT_MS, "Claim judge"),
+      { maxAttempts: 2, baseDelayMs: 500, label: "Claim judge" }
+    );
+    logEvent("CLAIM_JUDGED", {
+      band: judgement.band,
+      overruled: judgement.overruled,
+      pages: pages.length,
+      quotes: judgement.quotes.length,
+    });
+    return { judgement, error: null };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
+    logEvent("CLAIM_JUDGE_FAILED", { reason });
+    return { judgement: null, error: reason };
+  }
+}
+
+// Checks the source pages, and judges the claim on the same pages at the same
+// time. Never throws because of the judge.
+export async function checkPagesAndJudge(
+  claim: string,
+  search: GroundingResult,
+  dependencies = { ...defaultPageCheck, judgeClaim }
+): Promise<JudgedGrounding> {
+  // Pages are read in order, so a page's id is its position here.
+  const urls: string[] = [];
+  const verdicts: Array<Promise<Omit<JudgedGrounding, "grounding">>> = [];
+
+  const grounding = await checkSourcePages(claim, search, {
+    readPage: (url) => {
+      urls.push(url);
+      return dependencies.readPage(url);
+    },
+    judgePages: (text, read) => {
+      const pages = read.map(({ id, title, excerpt }) => ({
+        url: urls[id],
+        domain: new URL(urls[id]).hostname.toLowerCase().replace(/^www\./, ""),
+        title,
+        excerpt,
+      }));
+      verdicts.push(attemptJudgement(text, pages, dependencies.judgeClaim));
+      return dependencies.judgePages(text, read);
+    },
+  });
+
+  if (verdicts.length > 0) return { grounding, ...(await verdicts[0]) };
+  return { grounding, judgement: urls.length > 0 ? NO_READABLE_PAGES : null, error: null };
 }

@@ -9,11 +9,19 @@ Compares VeriVerse's verdicts with verdicts that human fact-checkers have alread
 
 The AI model in use cannot stop its search from reading a site. So the hard test removes those sites afterwards, then counts only sources whose own page was opened and gave an exact quote for or against the claim. This makes it stricter than the live site, because pages that cannot be opened do not count. Two leaks remain: other sites that republish a fact-check, and the search choosing pages after reading one.
 
-## The AI judge (trial)
+## The two methods
 
-Every claim is also given to a second method that the live site does not use. The site scores each source and combines the scores. The judge reads the same pages together, splits the claim into questions, and gives one verdict. Sentences are numbered, so it names the ones it relies on and the code copies them. It needs one from a recognised source, or from two separate publishers, before it can say true or false.
+- **AI judge** (`lib/claimJudge.ts`): decides verdicts on the live site. It reads the pages together, splits the claim into questions, and names the numbered sentences it relies on. It needs one from a recognised source, or from two separate publishers, before it can say true or false.
+- **Source scoring** (`lib/trustAssessment.ts`): scores each source and combines the scores. The live site uses it only when the judge fails or is switched off with `CLAIM_JUDGE_ENABLED=false`.
 
-It should replace the site's method only if it does better on claims that neither method was adjusted on.
+The judge replaced source scoring after this test on the 44 new claims, 23 December 2026. The rule was set beforehand: more right answers in both tests, with no more wrong ones.
+
+| 40 true or false claims | Normal: right / wrong / no answer | Hard: right / wrong / no answer |
+|---|---|---|
+| Source scoring | 21 / 2 / 17 | 20 / 4 / 16 |
+| AI judge | 31 / 1 / 8 | 31 / 2 / 7 |
+
+The run was split when credit ran out: N01 to N23 from the first part, N24 to N44 from the second. A few judge answers in the hard test mention fact-checks, so that score may be slightly generous.
 
 ## How verdicts are compared
 
