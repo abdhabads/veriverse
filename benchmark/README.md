@@ -40,4 +40,4 @@ Limits: most claims come from three publishers and concern Nigeria, and facts ma
 
 ## Running it
 
-In GitHub: **Actions > Accuracy test > Run workflow**. It needs two repository secrets, `OPENAI_API_KEY` and `OPENAI_TEXT_MODEL` (the same model the live site uses). Start with 3 claims.
+In GitHub: **Actions > Accuracy test > Run workflow**. It needs two repository secrets, `OPENAI_API_KEY` and `OPENAI_TEXT_MODEL` (the same model the live site uses). Start with 3 claims. If the account runs out of credit, the test stops and says which claim to start from next.

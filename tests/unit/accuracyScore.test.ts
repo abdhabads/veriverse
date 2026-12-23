@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { GroundingResult } from "@/lib/groundedFactCheck";
 import type { AssessmentBand } from "@/lib/trustAssessment";
 import { checkJudgement, JudgePage, numberSentences } from "@/scripts/accuracy/judge";
-import { asJudged, ClaimResult, compareMethods, HumanLabel, keepConfirmed, parseClaims, parseCsv, rate, summarize } from "@/scripts/accuracy/score";
+import { asJudged, ClaimResult, compareMethods, HumanLabel, keepConfirmed, parseClaims, parseCsv, pickClaims, rate, summarize } from "@/scripts/accuracy/score";
 
 function result(label: HumanLabel, band: AssessmentBand | null): ClaimResult {
   return {
@@ -149,5 +149,22 @@ describe("the trial judge", () => {
     ];
     expect(compareMethods(results)).toEqual({ gained: ["A"], lost: ["B"] });
     expect(summarize(asJudged(results)).failed).toBe(1);
+  });
+});
+
+describe("choosing claims to run", () => {
+  const all = parseClaims(readFileSync("benchmark/new-claims.csv", "utf8"));
+  const ids = (from: string, limit: number) => pickClaims(all, from, limit).map(({ id }) => id);
+
+  it("resumes from a claim, whatever the case", () => {
+    expect(ids("n24 ", 0)).toHaveLength(21);
+    expect(ids("N24", 0)[0]).toBe("N24");
+  });
+  it("runs everything or an even spread", () => {
+    expect(ids("", 0)).toHaveLength(44);
+    expect(ids("", 2)).toEqual(["N01", "N23"]);
+  });
+  it("rejects a claim that does not exist", () => {
+    expect(() => ids("P24", 0)).toThrow("no claim");
   });
 });
