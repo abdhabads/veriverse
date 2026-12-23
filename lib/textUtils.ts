@@ -6,14 +6,15 @@ export function truncateAtSentence(text: string, maxChars: number = 600): string
   if (!text || text.length <= maxChars) return text;
 
   const segment = text.slice(0, maxChars);
-  const lastPeriod = segment.lastIndexOf(".");
-  const lastQuestion = segment.lastIndexOf("?");
-  const lastExclaim = segment.lastIndexOf("!");
-  const lastSentenceEnd = Math.max(lastPeriod, lastQuestion, lastExclaim);
-
-  if (lastSentenceEnd > maxChars * 0.4) {
-    return segment.slice(0, lastSentenceEnd + 1).trim();
+  // Looks past the cut as well, so the point in "3.4" is never taken for the
+  // end of a sentence.
+  let sentenceEnd = 0;
+  for (const match of text.matchAll(/[.!?]+["'\u201D\u2019)\]]*(?=\s|$)/g)) {
+    const end = match.index + match[0].length;
+    if (end > maxChars) break;
+    sentenceEnd = end;
   }
+  if (sentenceEnd > maxChars * 0.4) return text.slice(0, sentenceEnd).trim();
 
   const lastSpace = segment.lastIndexOf(" ");
   return lastSpace > 0 ? `${segment.slice(0, lastSpace).trim()}...` : segment.trim();
@@ -28,4 +29,12 @@ export function normalizeForQuoteMatch(text: string): string {
     .replace(/[\u2010-\u2015]/g, "-")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+// Splits text into sentences without breaking numbers such as 24.5%. Joining
+// the parts gives back the original text. For server code: some older browsers
+// do not have Intl.Segmenter.
+export function splitSentences(text: string): string[] {
+  const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
+  return Array.from(segmenter.segment(text), ({ segment }) => segment);
 }

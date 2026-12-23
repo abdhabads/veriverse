@@ -11,7 +11,7 @@ import { logEvent } from "@/lib/logger";
 import { getOpenAIClient } from "@/lib/openai";
 import { assessSourceAuthority } from "@/lib/sourceAuthority";
 import { normalizeDomainForGrouping } from "@/lib/sourceIndependence";
-import { normalizeForQuoteMatch, truncateAtSentence } from "@/lib/textUtils";
+import { normalizeForQuoteMatch, splitSentences, truncateAtSentence } from "@/lib/textUtils";
 import { withTimeout } from "@/lib/withRetry";
 
 const PAGE_TIMEOUT_MS = 5_000;
@@ -123,7 +123,7 @@ export function selectRelevantExcerpt(
 ): string {
   if (pageText.length <= maxLength) return pageText;
 
-  const sentences = pageText.match(/[^.!?]+(?:[.!?]+|$)/g) ?? [pageText];
+  const sentences = splitSentences(pageText);
   const claimWords = keywords(claim);
   const ranked = sentences
     .map((sentence, index) => ({
