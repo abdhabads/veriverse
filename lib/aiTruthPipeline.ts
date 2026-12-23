@@ -40,19 +40,22 @@ export type FullTruthPipelineResult = {
   // authoritative - see lib/trustAssessment.ts and the Sprint 3 report for
   // exactly what does and doesn't consume this yet (nothing does).
   trustAssessmentId?: string;
+  // The claim judge's current verdict on the claim. Null when the judge did not
+  // decide it, and source counts are used instead.
+  claimVerdict?: ClaimVerdict | null;
 };
 
-export const TRUTH_PIPELINE_CACHE_VERSION = "21";
+export const TRUTH_PIPELINE_CACHE_VERSION = "22";
 import { screenContentWithAI, AiScreeningResult } from "@/lib/aiModeration";
 import { runGroundedFactCheck } from "@/lib/groundedFactCheck";
 import { checkSourcePages } from "@/lib/sourcePageCheck";
-import { checkPagesAndJudge, isClaimJudgeEnabled, NO_READABLE_PAGES } from "@/lib/claimJudge";
+import { checkPagesAndJudge, isClaimJudgeEnabled, NO_READABLE_PAGES, type ClaimVerdict } from "@/lib/claimJudge";
 import { runTavilyGrounding } from "@/lib/tavilyGrounding";
 import { runInternalGrounding } from "@/lib/internalGrounding";
 import GroundingCache from "@/models/GroundingCache";
 import { hashContent } from "@/lib/hash";
 import { connectDB } from "@/lib/mongodb";
-import { applyGroundingRiskFloor, mapRiskToLabel } from "@/lib/truthScoring";
+import { applyGroundingRiskFloor, applyVerdictRiskFloor, mapRiskToLabel } from "@/lib/truthScoring";
 import { withRetry, withTimeout } from "@/lib/withRetry";
 import { resolveGroundingPlan } from "@/lib/contentTypeRouting";
 import { detectHeuristicMismatch } from "@/lib/nonClaimHeuristic";
@@ -64,7 +67,7 @@ import {
 } from "@/lib/groundingMetrics";
 import { persistEvidenceObjects, EvidenceCandidate } from "@/lib/evidencePersistence";
 import { assessEvidenceStrength, EvidenceAssessment, EvidenceItemLike } from "@/lib/evidenceScoring";
-import { buildAndPersistTrustAssessment, shouldReassess } from "@/lib/trustAssessment";
+import { buildAndPersistTrustAssessment, judgedConfidence, shouldReassess } from "@/lib/trustAssessment";
 import { isShadowModeEnabled, runShadowAssessment } from "@/lib/shadowMode";
 import { ensureClaimComponents, assignEvidenceToComponent } from "@/lib/claimComponents";
 import TrustAssessment from "@/models/TrustAssessment";
@@ -118,13 +121,15 @@ function normalizeCachedResult(
     groundingSources: result.groundingSources,
     provider: result.provider,
   });
-  const normalizedRiskScore = applyGroundingRiskFloor({
-    baseScore: result.aiRiskScore,
-    contradictionCount: result.contradictionCount,
-    groundingConfidence: result.groundingConfidence,
-    groundingStatus: normalizedGroundingStatus,
-  });
-  const moderationReasons = Number(result.contradictionCount || 0) > 0
+  const normalizedRiskScore = result.claimVerdict
+    ? applyVerdictRiskFloor(result.aiRiskScore, result.claimVerdict)
+    : applyGroundingRiskFloor({
+        baseScore: result.aiRiskScore,
+        contradictionCount: result.contradictionCount,
+        groundingConfidence: result.groundingConfidence,
+        groundingStatus: normalizedGroundingStatus,
+      });
+  const moderationReasons = !result.claimVerdict && Number(result.contradictionCount || 0) > 0
     ? [...new Set([...(result.moderationReasons || []), "Grounding found contradictory evidence"])]
     : result.moderationReasons;
 
@@ -326,21 +331,6 @@ export async function evaluateContentTruthPipeline(
     groundingSources: webGrounding.groundingSources,
     provider: baseScreening.provider,
   });
-  const adjustedScore = applyGroundingRiskFloor({
-    baseScore:
-      baseScreening.aiRiskScore +
-      webGrounding.evidenceRiskAdjustment +
-      internalGrounding.internalEvidenceAdjustment,
-    contradictionCount: groundingMetrics?.contradictionCount ?? 0,
-    groundingConfidence: groundingMetrics?.groundingConfidence ?? 0,
-    groundingStatus: normalizedGroundingStatus,
-  });
-  const combinedReasons = [
-    ...baseScreening.moderationReasons,
-    ...((groundingMetrics?.contradictionCount ?? 0) > 0
-      ? ["Grounding found contradictory evidence"]
-      : []),
-  ];
   const verificationScore = calculateVerificationScore(
     groundingMetrics,
     normalizedGroundingStatus
@@ -353,6 +343,10 @@ export async function evaluateContentTruthPipeline(
   // evidenceAssessment rather than throwing.
   let groundingSourcesWithEvidenceIds = webGrounding.groundingSources;
   let evidenceAssessment: EvidenceAssessment | undefined;
+  let claimVerdict: ClaimVerdict | null = judgement && {
+    band: judgement.band,
+    confidence: judgedConfidence(judgement).level,
+  };
 
   try {
     // Sprint 4: attach each candidate's target component, if determined,
@@ -434,6 +428,13 @@ export async function evaluateContentTruthPipeline(
       const trustAssessment = await buildAndPersistTrustAssessment(claimId, judgement);
       if (trustAssessment) {
         trustAssessmentId = String(trustAssessment._id);
+        // What the claim page shows, which can be an earlier judged verdict.
+        claimVerdict = trustAssessment.judgement
+          ? {
+              band: trustAssessment.assessmentBand,
+              confidence: trustAssessment.verificationConfidence.level,
+            }
+          : null;
 
         // Shadow Mode Implementation: non-authoritative observer, called
         // from exactly this one place, immediately after and structurally
@@ -526,6 +527,31 @@ export async function evaluateContentTruthPipeline(
     });
   }
 
+  // A judged verdict decides how evidence moves the risk score. Without one, the
+  // sources against the claim do.
+  const contradicted = claimVerdict
+    ? claimVerdict.band === "contradicted"
+    : (groundingMetrics?.contradictionCount ?? 0) > 0;
+  const evidenceAdjustment = contradicted
+    ? webGrounding.evidenceRiskAdjustment
+    : claimVerdict
+      ? Math.min(0, webGrounding.evidenceRiskAdjustment)
+      : webGrounding.evidenceRiskAdjustment;
+  const baseScore =
+    baseScreening.aiRiskScore + evidenceAdjustment + internalGrounding.internalEvidenceAdjustment;
+  const adjustedScore = claimVerdict
+    ? applyVerdictRiskFloor(baseScore, claimVerdict)
+    : applyGroundingRiskFloor({
+        baseScore,
+        contradictionCount: groundingMetrics?.contradictionCount ?? 0,
+        groundingConfidence: groundingMetrics?.groundingConfidence ?? 0,
+        groundingStatus: normalizedGroundingStatus,
+      });
+  const combinedReasons = [
+    ...baseScreening.moderationReasons,
+    ...(contradicted ? ["Grounding found contradictory evidence"] : []),
+  ];
+
   const finalResult: FullTruthPipelineResult = {
     aiLabel: mapRiskToLabel(adjustedScore),
     aiRiskScore: adjustedScore,
@@ -550,6 +576,7 @@ export async function evaluateContentTruthPipeline(
     claimId,
     claimMatchTier,
     trustAssessmentId,
+    claimVerdict,
   };
 
   await GroundingCache.findOneAndUpdate(

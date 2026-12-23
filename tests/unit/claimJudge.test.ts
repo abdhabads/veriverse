@@ -116,6 +116,33 @@ describe("the claim judge on the live path", () => {
     expect(await label()).toBe("Well Supported");
   });
 
+  it("sets a post's risk from the verdict, not from counting sources", async () => {
+    const screen = async (text: string) => {
+      await GroundingCache.deleteMany({});
+      const result = await evaluateContentTruthPipeline(text);
+      return { ...result, cached: await evaluateContentTruthPipeline(text) };
+    };
+    const refuted = await screen(claim);
+    expect(refuted).toMatchObject({ aiLabel: "high_risk", claimVerdict: { band: "contradicted", confidence: "moderate" } });
+    expect(refuted.moderationReasons).toContain("Grounding found contradictory evidence");
+
+    // Every source is read as against the claim, but the judge supports it.
+    const readsSupport = defaultPageCheck.judgePages;
+    defaultPageCheck.judgePages = async (_claim, pages) =>
+      new Map(pages.map(({ id }) => [id, { stance: "contradicts" as const, quote: SENTENCE }]));
+    try {
+      ai.judge.mockResolvedValue(answer("supported"));
+      const supported = await screen(`${claim} Again.`);
+      expect(supported).toMatchObject({ aiLabel: "safe", contradictionCount: 2, moderationReasons: [] });
+      expect(supported.cached).toMatchObject({ aiLabel: "safe", moderationReasons: [] });
+
+      process.env.CLAIM_JUDGE_ENABLED = "false";
+      expect(await screen(`${claim} Without the judge.`)).toMatchObject({ aiLabel: "high_risk", claimVerdict: null });
+    } finally {
+      defaultPageCheck.judgePages = readsSupport;
+    }
+  });
+
   it("needs two publishers for Well Supported", async () => {
     ai.judge.mockResolvedValue(answer("supported"));
     expect((await check(claim)).latest.assessmentBand).toBe("well_supported");
