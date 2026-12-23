@@ -224,6 +224,8 @@ async function judgePages(
   return judgements;
 }
 
+export const defaultPageCheck: PageCheckDependencies = { readPage, judgePages };
+
 function describeStances(sources: GroundingSource[]): string {
   const count = (stance: Stance) => sources.filter((s) => s.stance === stance).length;
   return `After reading the source pages: ${count("supports")} support this claim, ${count("contradicts")} contradict it, and ${count("context") + count("unknown")} do not settle it.`;
@@ -234,7 +236,7 @@ function describeStances(sources: GroundingSource[]): string {
 export async function checkSourcePages(
   claim: string,
   grounding: GroundingResult,
-  dependencies: PageCheckDependencies = { readPage, judgePages }
+  dependencies: PageCheckDependencies = defaultPageCheck
 ): Promise<GroundingResult> {
   const { groundingSources, evidenceCandidates } = grounding;
   if (

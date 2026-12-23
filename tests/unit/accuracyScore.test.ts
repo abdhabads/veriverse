@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { GroundingResult } from "@/lib/groundedFactCheck";
 import type { AssessmentBand } from "@/lib/trustAssessment";
-import { ClaimResult, HumanLabel, keepConfirmed, parseClaims, parseCsv, rate, summarize } from "@/scripts/accuracy/score";
+import { checkJudgement, JudgePage } from "@/scripts/accuracy/judge";
+import { asJudged, ClaimResult, compareMethods, HumanLabel, keepConfirmed, parseClaims, parseCsv, rate, summarize } from "@/scripts/accuracy/score";
 
 function result(label: HumanLabel, band: AssessmentBand | null): ClaimResult {
   return {
@@ -10,7 +11,7 @@ function result(label: HumanLabel, band: AssessmentBand | null): ClaimResult {
       id: "X", claim: "c", label, humanVerdict: label, topic: "", publisher: "",
       publishedDate: "", url: "https://example.com",
     },
-    mode: "open", band, sources: [], seconds: 1, error: band ? null : "failed",
+    mode: "open", band, judge: null, judgeError: null, sources: [], seconds: 1, error: band ? null : "failed",
   };
 }
 
@@ -85,5 +86,57 @@ describe("keepConfirmed", () => {
     const kept = keepConfirmed(grounding);
     expect(kept.groundingSources.map((source) => source.domain)).toEqual(["b.org"]);
     expect(kept.evidenceCandidates.map((candidate) => candidate.domain)).toEqual(["b.org"]);
+  });
+});
+
+describe("the trial judge", () => {
+  const sentence = "The bureau recorded growth of 3.4 percent in 2024.";
+  const page = (id: number, domain: string): JudgePage => ({ id, domain, title: "", excerpt: `Intro. ${sentence} End.` });
+  const judged = (verdict: string, pages: JudgePage[], quotes = pages.map(({ id }) => ({ id, quote: sentence }))) =>
+    checkJudgement({ verdict, explanation: "e", questions: [], quotes }, pages);
+
+  it("accepts a clear verdict quoted from a recognised source", () => {
+    expect(judged("refuted", [page(0, "nigerianstat.gov.ng")])).toMatchObject({ band: "contradicted", overruled: null });
+    expect(judged("supported", [page(0, "punchng.com")]).band).toBe("weakly_supported");
+  });
+
+  it("overrules a clear verdict without an exact quote", () => {
+    const made = [{ id: 0, quote: "Growth was three and a half percent." }];
+    const result = judged("supported", [page(0, "punchng.com")], made);
+    expect(result.band).toBe("insufficient_evidence");
+    expect(result.quotes).toEqual([]);
+    expect(result.overruled).toContain("no exact quote");
+  });
+
+  it("needs two publishers when none is recognised", () => {
+    expect(judged("refuted", [page(0, "example.com")]).band).toBe("insufficient_evidence");
+    expect(judged("refuted", [page(0, "example.com"), page(1, "blog.example.com")]).band).toBe("insufficient_evidence");
+    expect(judged("refuted", [page(0, "example.com"), page(1, "example.net")]).band).toBe("contradicted");
+  });
+
+  it("does not credit a quote to a page it is not on", () => {
+    expect(judged("supported", [page(0, "punchng.com")], [{ id: 7, quote: sentence }]).quotes).toEqual([]);
+  });
+
+  it("fails on an unknown verdict instead of guessing", () => {
+    expect(() => judged("constructor", [page(0, "punchng.com")])).toThrow("verdict");
+  });
+
+  it("compares both methods claim by claim, leaving out failures", () => {
+    const withJudge = (id: string, label: HumanLabel, site: AssessmentBand, judge: AssessmentBand | null) => {
+      const base = result(label, site);
+      return {
+        ...base,
+        claim: { ...base.claim, id },
+        judge: judge && { band: judge, explanation: "", questions: [], quotes: [], overruled: null },
+      };
+    };
+    const results = [
+      withJudge("A", "true", "contradicted", "weakly_supported"),
+      withJudge("B", "false", "contradicted", "insufficient_evidence"),
+      withJudge("C", "false", "contested", null),
+    ];
+    expect(compareMethods(results)).toEqual({ gained: ["A"], lost: ["B"] });
+    expect(summarize(asJudged(results)).failed).toBe(1);
   });
 });
