@@ -42,7 +42,7 @@ export type FullTruthPipelineResult = {
   trustAssessmentId?: string;
 };
 
-export const TRUTH_PIPELINE_CACHE_VERSION = "19";
+export const TRUTH_PIPELINE_CACHE_VERSION = "20";
 import { screenContentWithAI, AiScreeningResult } from "@/lib/aiModeration";
 import { runGroundedFactCheck } from "@/lib/groundedFactCheck";
 import { checkSourcePages } from "@/lib/sourcePageCheck";
