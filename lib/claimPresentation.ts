@@ -17,6 +17,7 @@
 // tone/icon system (TrustTone, TrustIconName) so it looks and feels
 // consistent with the existing verdict pill, without pretending the two
 // vocabularies are the same thing.
+import { excerptAround } from "@/lib/textUtils";
 import type { TrustIconName } from "@/components/TrustIcons";
 import type { TrustTone } from "@/lib/trustPresentation";
 
@@ -64,10 +65,22 @@ export type ClaimEvidenceCounts = {
   contextCount: number;
 };
 
+const JUDGED_SUMMARY: Record<TrustAssessmentBand, string> = {
+  well_supported: "The pages VeriVerse read support this claim, including more than one independent source.",
+  weakly_supported: "The pages VeriVerse read support this claim, but it has not been confirmed by several independent sources.",
+  contested: "The pages VeriVerse read disagree about this claim, or show that it is only partly true.",
+  contradicted: "The pages VeriVerse read contradict this claim.",
+  insufficient_evidence: "The pages VeriVerse read do not settle this claim. This does not mean it is false.",
+};
+
 export function getClaimSummarySentence(
   assessmentBand: string,
-  counts: ClaimEvidenceCounts
+  counts: ClaimEvidenceCounts,
+  // True when the claim judge decided the band. It weighs the pages as a
+  // whole, so counting sources would not explain its verdict.
+  judged = false
 ): string {
+  if (judged) return JUDGED_SUMMARY[assessmentBand as TrustAssessmentBand] ?? JUDGED_SUMMARY.insufficient_evidence;
   const { supportingCount, contradictingCount, contextCount } = counts;
   const parts: string[] = [];
   if (supportingCount > 0) {
@@ -119,7 +132,40 @@ export type ClaimExplanationReason = {
 export type ClaimExplanation = {
   summary: string;
   reasons: ClaimExplanationReason[];
+  // Only for a verdict by the claim judge, which wrote the summary.
+  quotes?: Array<{ url: string; domain: string; quote: string }>;
 };
+
+const MAX_SHOWN_QUOTES = 4;
+const MAX_SHOWN_QUOTE_LENGTH = 280;
+
+export function getJudgedExplanation(
+  judgement: {
+    explanation?: string | null;
+    overruled?: string | null;
+    quotes?: Array<{ url: string; domain?: string | null; quote: string }> | null;
+  },
+  claimText: string
+): ClaimExplanation {
+  // When a check overruled the judge, its own words argue for a verdict that
+  // is not the one shown.
+  const summary = judgement.overruled
+    ? "VeriVerse found pages about this claim, but not enough recognised or independent sources to give a verdict."
+    : judgement.explanation?.trim() || JUDGED_SUMMARY.insufficient_evidence;
+
+  return {
+    summary,
+    reasons: [],
+    quotes: (judgement.quotes ?? [])
+      .filter(({ url }) => /^https?:\/\//i.test(url))
+      .slice(0, MAX_SHOWN_QUOTES)
+      .map(({ url, domain, quote }) => ({
+        url,
+        domain: domain || "Source",
+        quote: excerptAround(quote, `${claimText} ${judgement.explanation ?? ""}`, MAX_SHOWN_QUOTE_LENGTH),
+      })),
+  };
+}
 
 export type ClaimExplanationInput = {
   assessmentBand: string;

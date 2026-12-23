@@ -62,7 +62,7 @@ export async function generateMetadata({
           supportingCount: (currentAssessment.supportingEvidenceIds || []).length,
           contradictingCount: (currentAssessment.contradictingEvidenceIds || []).length,
           contextCount: (currentAssessment.unresolvedEvidenceIds || []).length,
-        })
+        }, Boolean(currentAssessment.judgement))
       : "VeriVerse is currently assessing this claim.";
 
     return {

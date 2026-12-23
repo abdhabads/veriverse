@@ -42,10 +42,11 @@ export type FullTruthPipelineResult = {
   trustAssessmentId?: string;
 };
 
-export const TRUTH_PIPELINE_CACHE_VERSION = "20";
+export const TRUTH_PIPELINE_CACHE_VERSION = "21";
 import { screenContentWithAI, AiScreeningResult } from "@/lib/aiModeration";
 import { runGroundedFactCheck } from "@/lib/groundedFactCheck";
 import { checkSourcePages } from "@/lib/sourcePageCheck";
+import { checkPagesAndJudge, isClaimJudgeEnabled, NO_READABLE_PAGES } from "@/lib/claimJudge";
 import { runTavilyGrounding } from "@/lib/tavilyGrounding";
 import { runInternalGrounding } from "@/lib/internalGrounding";
 import GroundingCache from "@/models/GroundingCache";
@@ -63,7 +64,7 @@ import {
 } from "@/lib/groundingMetrics";
 import { persistEvidenceObjects, EvidenceCandidate } from "@/lib/evidencePersistence";
 import { assessEvidenceStrength, EvidenceAssessment, EvidenceItemLike } from "@/lib/evidenceScoring";
-import { buildAndPersistTrustAssessment } from "@/lib/trustAssessment";
+import { buildAndPersistTrustAssessment, shouldReassess } from "@/lib/trustAssessment";
 import { isShadowModeEnabled, runShadowAssessment } from "@/lib/shadowMode";
 import { ensureClaimComponents, assignEvidenceToComponent } from "@/lib/claimComponents";
 import TrustAssessment from "@/models/TrustAssessment";
@@ -304,10 +305,19 @@ export async function evaluateContentTruthPipeline(
         }),
   ]);
 
-  const webGrounding =
+  const checkedGrounding =
     searchGrounding.groundingStatus === "not_checked"
-      ? searchGrounding
-      : await checkSourcePages(groundingQuery, searchGrounding);
+      ? { grounding: searchGrounding, judgement: null }
+      : isClaimJudgeEnabled()
+        ? await checkPagesAndJudge(groundingQuery, searchGrounding)
+        : { grounding: await checkSourcePages(groundingQuery, searchGrounding), judgement: null };
+  const webGrounding = checkedGrounding.grounding;
+  // One bad moment for the websites must not wipe out what is already known
+  // about a claim.
+  const judgement =
+    checkedGrounding.judgement === NO_READABLE_PAGES && !claimWasNewlyCreated
+      ? null
+      : checkedGrounding.judgement;
 
   const groundingMetrics = summarizeGroundingSources(webGrounding.groundingSources);
   const normalizedGroundingStatus = normalizeGroundingStatus({
@@ -402,9 +412,15 @@ export async function evaluateContentTruthPipeline(
     }
 
     if (claimId) {
-      if (claimWasNewlyCreated) {
-        await touchClaimLastEvaluatedAt(claimId);
-      } else if (newlyCreatedThisRun.length > 0) {
+      const isReassessment =
+        !claimWasNewlyCreated &&
+        (await shouldReassess({
+          claimId,
+          hasNewEvidence: newlyCreatedThisRun.length > 0,
+          judgement,
+          judgeEnabled: isClaimJudgeEnabled(),
+        }));
+      if (isReassessment) {
         await advanceClaimAssessmentVersion({ claimId, priorEvidence: priorClaimEvidence });
       } else {
         await touchClaimLastEvaluatedAt(claimId);
@@ -415,7 +431,7 @@ export async function evaluateContentTruthPipeline(
       // version. Additive - see FullTruthPipelineResult.trustAssessmentId's
       // comment. Failure here must not affect the branches above, which is
       // why it's the last thing in this try block.
-      const trustAssessment = await buildAndPersistTrustAssessment(claimId);
+      const trustAssessment = await buildAndPersistTrustAssessment(claimId, judgement);
       if (trustAssessment) {
         trustAssessmentId = String(trustAssessment._id);
 
@@ -451,7 +467,7 @@ export async function evaluateContentTruthPipeline(
           let previousBand: TrustAssessmentBand | null = null;
           let previousCounts: { supportingCount: number; contradictingCount: number } | null = null;
 
-          if (!claimWasNewlyCreated && newlyCreatedThisRun.length > 0) {
+          if (isReassessment) {
             // Exact version comparison only - never latest-by-date, never a
             // guessed prior assessment. A missing row here (previousAssessment
             // stays null) fails safe: classifyClaimChange treats an unknown

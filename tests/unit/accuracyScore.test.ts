@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { GroundingResult } from "@/lib/groundedFactCheck";
 import type { AssessmentBand } from "@/lib/trustAssessment";
-import { checkJudgement, JudgePage, numberSentences } from "@/scripts/accuracy/judge";
+import { checkJudgement, JudgePage, numberSentences } from "@/lib/claimJudge";
 import { asJudged, ClaimResult, compareMethods, HumanLabel, keepConfirmed, parseClaims, parseCsv, pickClaims, rate, summarize } from "@/scripts/accuracy/score";
 
 function result(label: HumanLabel, band: AssessmentBand | null): ClaimResult {
@@ -94,7 +94,7 @@ describe("keepConfirmed", () => {
 
 describe("the trial judge", () => {
   const sentence = "The bureau recorded growth of 3.4 percent in 2024.";
-  const page = (id: number, domain: string): JudgePage => ({ id, domain, title: "", excerpt: `Intro. ${sentence} End.` });
+  const page = (_id: number, domain: string): JudgePage => ({ url: `https://${domain}/x`, domain, title: "", excerpt: `Intro. ${sentence} End.` });
   // Sentence 2 of each three-sentence page is the one that matters.
   const judged = (verdict: string, pages: JudgePage[], cited: unknown[] = pages.map((_, i) => i * 3 + 2)) =>
     checkJudgement({ verdict, explanation: "e", questions: [], sentences: cited }, numberSentences(pages).sentences);
@@ -102,7 +102,7 @@ describe("the trial judge", () => {
   it("numbers sentences across pages without breaking decimals", () => {
     const { texts, sentences } = numberSentences([page(0, "a.org"), page(1, "b.org")]);
     expect(texts[1]).toBe(`[4] Intro.\n[5] ${sentence}\n[6] End.`);
-    expect(sentences[4]).toEqual({ domain: "b.org", quote: sentence });
+    expect(sentences[4]).toEqual({ url: "https://b.org/x", domain: "b.org", quote: sentence });
   });
 
   it("does not join text across a gap", () => {
@@ -113,7 +113,7 @@ describe("the trial judge", () => {
   it("accepts a clear verdict resting on a recognised source", () => {
     const result = judged("refuted", [page(0, "nigerianstat.gov.ng")]);
     expect(result).toMatchObject({ band: "contradicted", overruled: null });
-    expect(result.quotes).toEqual([{ domain: "nigerianstat.gov.ng", quote: sentence }]);
+    expect(result.quotes).toEqual([{ url: "https://nigerianstat.gov.ng/x", domain: "nigerianstat.gov.ng", quote: sentence }]);
     expect(judged("supported", [page(0, "punchng.com")]).band).toBe("weakly_supported");
   });
 
