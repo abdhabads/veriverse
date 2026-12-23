@@ -94,7 +94,7 @@ export default function LiveExamples() {
             avatarBg="#1E3A5F"
             username="Example post"
             category="Science"
-            verdictLabel="✓ Strongly Supported"
+            verdictLabel="✓ Well Supported"
             verdictBg="#DEEEDF"
             verdictColor="#2C6B3C"
             verdictBorder="#BFE0C4"

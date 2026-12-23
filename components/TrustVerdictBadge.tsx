@@ -31,13 +31,21 @@ export default function TrustVerdictBadge({
     claimBand,
   });
 
-  return (
+  const pill = (
     <span
       className={`vv-verdict-pill vv-verdict-${verdict.tone}`}
       title={verdict.detail ?? `Trust verdict: ${verdict.label}`}
     >
       <TrustIcon name={verdict.icon} />
       <span>{verdict.label}</span>
+    </span>
+  );
+  if (!verdict.note) return pill;
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+      {pill}
+      <span className="text-xs text-slate-500">· {verdict.note}</span>
     </span>
   );
 }
