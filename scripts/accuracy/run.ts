@@ -48,9 +48,18 @@ function trackUsage() {
   }) as unknown as typeof responses.create;
 }
 
+// Fact-checking sites the product does not list as such, seen in test runs.
+const OTHER_FACT_CHECKERS = [
+  "factcheck.thecable.ng",
+  "newsverifierafrica.com",
+  "projectfactchecknigeria.org",
+  "factcrescendo.com",
+  "aap.com.au",
+];
+
 function blockedDomainsFor(claim: BenchmarkClaim): string[] {
   const publisher = new URL(claim.url).hostname.toLowerCase().replace(/^www\./, "");
-  return Array.from(new Set([...FACT_CHECKER_DOMAINS, "factcheck.thecable.ng", publisher]));
+  return Array.from(new Set([...FACT_CHECKER_DOMAINS, ...OTHER_FACT_CHECKERS, publisher]));
 }
 
 async function checkClaim(claim: BenchmarkClaim, mode: Mode): Promise<ClaimResult> {
