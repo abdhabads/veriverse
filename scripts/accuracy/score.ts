@@ -1,6 +1,7 @@
 // Pure scoring for the accuracy test: no network, no files.
 import type { GroundingResult } from "@/lib/groundedFactCheck";
 import type { AssessmentBand } from "@/lib/trustAssessment";
+import type { Judgement } from "./judge";
 
 export type HumanLabel = "true" | "false" | "mixed";
 export type Mode = "open" | "blocked";
@@ -21,6 +22,9 @@ export type ClaimResult = {
   claim: BenchmarkClaim;
   mode: Mode;
   band: AssessmentBand | null; // null when the check failed
+  // The trial method, on the same pages. Null when it failed.
+  judge: Judgement | null;
+  judgeError: string | null;
   sources: Array<{ domain: string; stance: string; quote: string | null }>;
   seconds: number;
   error: string | null;
@@ -174,47 +178,71 @@ const MODE_TITLE: Record<Mode, string> = {
   blocked: "Hard: fact-checkers blocked",
 };
 
-export function formatReport(
-  results: ClaimResult[],
-  usage: { requests: number; inputTokens: number; outputTokens: number; searches: number }
-): string {
+type Usage = { requests: number; inputTokens: number; outputTokens: number; searches: number };
+
+// The same results, scored by the trial method's verdict.
+export function asJudged(results: ClaimResult[]): ClaimResult[] {
+  return results.map((result) => ({ ...result, band: result.judge?.band ?? null }));
+}
+
+const isRight = (label: HumanLabel, band: AssessmentBand | null | undefined) =>
+  Boolean(band) && toOutcome(band as AssessmentBand) === label;
+
+// Scored claims that exactly one method got right.
+export function compareMethods(results: ClaimResult[]): { gained: string[]; lost: string[] } {
+  const scored = results.filter(({ claim, band, judge }) => claim.label !== "mixed" && band && judge);
+  const ids = (list: ClaimResult[]) => list.map(({ claim }) => claim.id);
+  return {
+    gained: ids(scored.filter((r) => !isRight(r.claim.label, r.band) && isRight(r.claim.label, r.judge?.band))),
+    lost: ids(scored.filter((r) => isRight(r.claim.label, r.band) && !isRight(r.claim.label, r.judge?.band))),
+  };
+}
+
+export function formatReport(results: ClaimResult[], usage: Usage): string {
   const lines = ["# VeriVerse accuracy test", ""];
+  const cell = (text: string) => text.replace(/\s+/g, " ").replace(/\|/g, "\\|");
 
   for (const mode of ["open", "blocked"] as const) {
     const group = results.filter((result) => result.mode === mode);
     if (group.length === 0) continue;
-    const s = summarize(group);
+    const site = summarize(group);
+    const judge = summarize(asJudged(group));
+    const row = (name: string, pick: (summary: Summary) => string | number) =>
+      `| ${name} | ${pick(site)} | ${pick(judge)} |`;
+    const mixed = ({ mixedOutcomes: m }: Summary) =>
+      `${m.true} supported, ${m.false} contradicted, ${m.mixed} contested, ${m.none} no answer`;
+    const { gained, lost } = compareMethods(group);
+
     lines.push(
       `## ${MODE_TITLE[mode]}`,
       "",
-      "| Measure | Result |",
-      "|---|---|",
-      `| Right when it gave an answer | ${formatRate(s.accuracyWhenAnswered)} |`,
-      `| Gave an answer | ${formatRate(s.answered)} |`,
-      `| Right overall | ${formatRate(s.rightOverall)} |`,
-      `| True claims right | ${formatRate(s.trueClaimsRight)} |`,
-      `| False claims right | ${formatRate(s.falseClaimsRight)} |`,
-      `| Checks that failed | ${s.failed} |`,
+      "| Measure | Current method | AI judge (trial) |",
+      "|---|---|---|",
+      row("Right when it gave an answer", (s) => formatRate(s.accuracyWhenAnswered)),
+      row("Gave an answer", (s) => formatRate(s.answered)),
+      row("Right overall", (s) => formatRate(s.rightOverall)),
+      row("True claims right", (s) => formatRate(s.trueClaimsRight)),
+      row("False claims right", (s) => formatRate(s.falseClaimsRight)),
+      row("Wrong side", (s) => s.wrongSide.map(({ claim }) => claim.id).join(", ") || "none"),
+      row("Checks that failed", (s) => s.failed),
+      row("Mixed claims, not scored", mixed),
       "",
-      `Mixed claims, not scored: ${s.mixedOutcomes.true} supported, ${s.mixedOutcomes.false} contradicted, ${s.mixedOutcomes.mixed} contested, ${s.mixedOutcomes.none} not answered.`,
+      `Only the judge was right: ${gained.join(", ") || "none"}. Only the current method was right: ${lost.join(", ") || "none"}.`,
       ""
     );
-    if (s.wrongSide.length > 0) {
-      lines.push("**Wrong side (read these first):**", "");
-      for (const { claim, band } of s.wrongSide) {
-        lines.push(`- ${claim.id}: "${claim.claim}" Humans: ${claim.humanVerdict}. VeriVerse: ${band}.`);
-      }
-      lines.push("");
-    }
   }
 
-  const cell = (text: string) => text.replace(/\|/g, "\\|");
-  lines.push("## Every claim", "", "| ID | Mode | Human | VeriVerse | Sources | Seconds | Claim |", "|---|---|---|---|---|---|---|");
-  for (const { claim, mode, band, sources, seconds, error } of results) {
+  lines.push(
+    "## Every claim",
+    "",
+    "| ID | Mode | Human | Current method | AI judge | Sources | Seconds | Claim |",
+    "|---|---|---|---|---|---|---|---|"
+  );
+  for (const { claim, mode, band, judge, judgeError, sources, seconds, error } of results) {
     const quoted = sources.filter((source) => source.quote).length;
     const count = (stance: string) => sources.filter((source) => source.stance === stance).length;
     lines.push(
-      `| ${claim.id} | ${mode} | ${claim.label} | ${band ?? `failed: ${cell(error ?? "")}`} | ${sources.length}: ${count("supports")} for, ${count("contradicts")} against, ${quoted} quoted | ${Math.round(seconds)} | ${cell(claim.claim)} |`
+      `| ${claim.id} | ${mode} | ${claim.label} | ${band ?? `failed: ${cell(error ?? "")}`} | ${judge?.band ?? `failed: ${cell(judgeError ?? "")}`} | ${sources.length}: ${count("supports")} for, ${count("contradicts")} against, ${quoted} quoted | ${Math.round(seconds)} | ${cell(claim.claim)} |`
     );
   }
   lines.push("", "## Sources used", "");
@@ -224,15 +252,21 @@ export function formatReport(
   }
 
   // The quotes show whether a source was misread or really disagrees.
-  const notRight = results.filter(
-    ({ claim, band }) => band !== null && toOutcome(band) !== claim.label
+  const differs = results.filter(
+    ({ claim, band, judge }) =>
+      (band && !isRight(claim.label, band)) || (judge && !isRight(claim.label, judge.band))
   );
-  if (notRight.length > 0) lines.push("", "## Quotes where VeriVerse and humans differ", "");
-  for (const { claim, mode, band, sources } of notRight) {
-    lines.push(`- ${claim.id} ${mode} (humans: ${claim.label}, VeriVerse: ${band}) ${claim.claim}`);
+  if (differs.length > 0) lines.push("", "## Where either method differs from the human verdict", "");
+  for (const { claim, mode, band, judge, sources } of differs) {
+    lines.push(`- **${claim.id} ${mode}** (humans: ${claim.label}) ${claim.claim}`);
+    lines.push(`  - Current method: ${band}`);
     for (const { domain, stance, quote } of sources) {
-      if (quote) lines.push(`  - ${domain} (${stance}): "${quote.replace(/\s+/g, " ")}"`);
+      if (quote) lines.push(`    - ${domain} (${stance}): "${cell(quote)}"`);
     }
+    if (!judge) continue;
+    lines.push(`  - Judge: ${judge.band}${judge.overruled ? ` (${judge.overruled})` : ""}. ${cell(judge.explanation)}`);
+    for (const { question, answer } of judge.questions) lines.push(`    - ${cell(question)} ${cell(answer)}`);
+    for (const { domain, quote } of judge.quotes) lines.push(`    - ${domain}: "${cell(quote)}"`);
   }
   lines.push(
     "",

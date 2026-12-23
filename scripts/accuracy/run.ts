@@ -10,13 +10,15 @@ import { hashContent } from "@/lib/hash";
 import { getOpenAIClient } from "@/lib/openai";
 import { assessSourceAuthority, FACT_CHECKER_DOMAINS } from "@/lib/sourceAuthority";
 import { computeIndependenceGroups } from "@/lib/sourceIndependence";
-import { checkSourcePages } from "@/lib/sourcePageCheck";
+import { checkSourcePages, defaultPageCheck } from "@/lib/sourcePageCheck";
 import { computeTrustAssessmentFromEvidence } from "@/lib/trustAssessment";
 import { withRetry, withTimeout } from "@/lib/withRetry";
+import { judgeClaim, JudgePage } from "./judge";
 import { BenchmarkClaim, ClaimResult, formatReport, keepConfirmed, Mode, parseClaims } from "./score";
 
 const PARALLEL = 3;
 const SEARCH_TIMEOUT_MS = 90_000;
+const JUDGE_TIMEOUT_MS = 60_000;
 const usage = { requests: 0, inputTokens: 0, outputTokens: 0, searches: 0 };
 
 function option(name: string, fallback: string): string {
@@ -66,7 +68,23 @@ async function checkClaim(claim: BenchmarkClaim, mode: Mode): Promise<ClaimResul
         ),
       { maxAttempts: 2, baseDelayMs: 2_000, label: `${claim.id} search` }
     );
-    const checked = await checkSourcePages(claim.claim, search);
+    // Keeps the pages the site's own check read, so both methods judge the
+    // same evidence. Pages are read in order, so a page's id is its position.
+    const urls: string[] = [];
+    let pages: JudgePage[] = [];
+    const checked = await checkSourcePages(claim.claim, search, {
+      readPage: (url) => {
+        urls.push(url);
+        return defaultPageCheck.readPage(url);
+      },
+      judgePages: (text, read) => {
+        pages = read.map((page) => ({
+          ...page,
+          domain: new URL(urls[page.id]).hostname.toLowerCase().replace(/^www\./, ""),
+        }));
+        return defaultPageCheck.judgePages(text, read);
+      },
+    });
     const grounding = mode === "blocked" ? keepConfirmed(checked) : checked;
 
     // The same steps the site takes between finding evidence and a verdict,
@@ -99,10 +117,24 @@ async function checkClaim(claim: BenchmarkClaim, mode: Mode): Promise<ClaimResul
       }
     );
 
+    // A failure here must not lose the result of the site's own method.
+    let judge: ClaimResult["judge"] = null;
+    let judgeError: string | null = null;
+    try {
+      judge = await withRetry(
+        () => withTimeout(judgeClaim(claim.claim, pages), JUDGE_TIMEOUT_MS, `${claim.id} judge`),
+        { maxAttempts: 2, baseDelayMs: 2_000, label: `${claim.id} judge` }
+      );
+    } catch (error) {
+      judgeError = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
+    }
+
     return {
       claim,
       mode,
       band: assessmentBand,
+      judge,
+      judgeError,
       sources: grounding.groundingSources.map(({ domain, stance, stanceEvidence }) => ({
         domain,
         stance,
@@ -116,6 +148,8 @@ async function checkClaim(claim: BenchmarkClaim, mode: Mode): Promise<ClaimResul
       claim,
       mode,
       band: null,
+      judge: null,
+      judgeError: null,
       sources: [],
       seconds: seconds(),
       error: error instanceof Error ? error.message.slice(0, 200) : "unknown error",
@@ -151,7 +185,7 @@ async function main() {
         const index = next++;
         const { claim, mode } = jobs[index];
         results[index] = await checkClaim(claim, mode);
-        console.log(`${claim.id} ${mode}: ${results[index].band ?? results[index].error}`);
+        console.log(`${claim.id} ${mode}: ${results[index].band ?? results[index].error} | judge: ${results[index].judge?.band ?? "failed"}`);
       }
     })
   );

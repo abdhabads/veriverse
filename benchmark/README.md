@@ -9,6 +9,12 @@ Compares VeriVerse's verdicts with verdicts that human fact-checkers have alread
 
 The AI model in use cannot stop its search from reading a site. So the hard test removes those sites afterwards, then counts only sources whose own page was opened and gave an exact quote for or against the claim. This makes it stricter than the live site, because pages that cannot be opened do not count. Two leaks remain: other sites that republish a fact-check, and the search choosing pages after reading one.
 
+## The AI judge (trial)
+
+Every claim is also given to a second method that the live site does not use. The site scores each source and combines the scores. The judge reads the same pages together, splits the claim into questions, and gives one verdict. It needs an exact quote from a recognised source, or from two separate publishers, before it can say true or false.
+
+It should replace the site's method only if it does better on claims that neither method was adjusted on.
+
 ## How verdicts are compared
 
 | VeriVerse says | Counts as |
