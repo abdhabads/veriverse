@@ -19,7 +19,7 @@ import { TemporalScope } from "@/lib/claimNormalization";
 // Bump this whenever the scoring logic in evidenceStrength.ts /
 // contradictionStrength.ts / verificationConfidence.ts changes meaningfully -
 // see models/TrustAssessment.ts's header on why (Phase 8 reproducibility).
-export const TRUST_ASSESSMENT_MODEL_VERSION = "trust-assessment-v2";
+export const TRUST_ASSESSMENT_MODEL_VERSION = "trust-assessment-v3";
 
 export type AssessmentBand =
   | "well_supported"
@@ -51,6 +51,19 @@ function determineAssessmentBand(
       return { band: "contested", reason: "Both substantial supporting and substantial contradicting evidence exist." };
     }
     return { band: "contradicted", reason: "Substantial contradiction with no substantial supporting evidence." };
+  }
+
+  // With no credible source on either side, support has to outnumber the
+  // sources against it. Otherwise the evidence does not point either way.
+  if (
+    hasMeaningfulSupport &&
+    !hasSubstantialSupport &&
+    contradictionStrength.weakCount >= evidenceStrength.independentSupportingCount
+  ) {
+    return {
+      band: "insufficient_evidence",
+      reason: "Only weak evidence was found, and at least as many sources contradict the claim as support it.",
+    };
   }
 
   if (hasMeaningfulSupport) {

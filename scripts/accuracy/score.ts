@@ -21,7 +21,7 @@ export type ClaimResult = {
   claim: BenchmarkClaim;
   mode: Mode;
   band: AssessmentBand | null; // null when the check failed
-  sources: Array<{ domain: string; stance: string; quoted: boolean }>;
+  sources: Array<{ domain: string; stance: string; quote: string | null }>;
   seconds: number;
   error: string | null;
 };
@@ -211,7 +211,7 @@ export function formatReport(
   const cell = (text: string) => text.replace(/\|/g, "\\|");
   lines.push("## Every claim", "", "| ID | Mode | Human | VeriVerse | Sources | Seconds | Claim |", "|---|---|---|---|---|---|---|");
   for (const { claim, mode, band, sources, seconds, error } of results) {
-    const quoted = sources.filter((source) => source.quoted).length;
+    const quoted = sources.filter((source) => source.quote).length;
     const count = (stance: string) => sources.filter((source) => source.stance === stance).length;
     lines.push(
       `| ${claim.id} | ${mode} | ${claim.label} | ${band ?? `failed: ${cell(error ?? "")}`} | ${sources.length}: ${count("supports")} for, ${count("contradicts")} against, ${quoted} quoted | ${Math.round(seconds)} | ${cell(claim.claim)} |`
@@ -221,6 +221,18 @@ export function formatReport(
   for (const { claim, mode, sources } of results) {
     const list = sources.map(({ domain, stance }) => `${domain} (${stance})`).join(", ");
     lines.push(`- ${claim.id} ${mode}: ${list || "none"}`);
+  }
+
+  // The quotes show whether a source was misread or really disagrees.
+  const notRight = results.filter(
+    ({ claim, band }) => band !== null && toOutcome(band) !== claim.label
+  );
+  if (notRight.length > 0) lines.push("", "## Quotes where VeriVerse and humans differ", "");
+  for (const { claim, mode, band, sources } of notRight) {
+    lines.push(`- ${claim.id} ${mode} (humans: ${claim.label}, VeriVerse: ${band}) ${claim.claim}`);
+    for (const { domain, stance, quote } of sources) {
+      if (quote) lines.push(`  - ${domain} (${stance}): "${quote.replace(/\s+/g, " ")}"`);
+    }
   }
   lines.push(
     "",
