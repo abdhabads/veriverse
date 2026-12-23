@@ -23,5 +23,7 @@ import { getTrustVerdict, type TrustVerdictInput } from "@/lib/trustPresentation
 // canonical tone means this can never disagree with what the post's own
 // TrustVerdictBadge/TrustSummaryLine is showing elsewhere on the page.
 export function isEvidenceHighlight(post: TrustVerdictInput): boolean {
-  return getTrustVerdict(post).tone === "positive";
+  const { tone, note } = getTrustVerdict(post);
+  // Not while an expert review is still pending.
+  return tone === "positive" && !note;
 }

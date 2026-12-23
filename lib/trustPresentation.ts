@@ -69,6 +69,8 @@ export type TrustVerdict = {
   tone: TrustTone;
   priority: number;
   detail?: string;
+  // Shown beside the label, when the verdict is not final yet.
+  note?: string;
 };
 
 // Exported so renderers that need to independently derive a canonical
@@ -115,8 +117,21 @@ export function getTrustVerdict(input: TrustVerdictInput): TrustVerdict {
     return { label: "Expert Disputed", icon: "alert", tone: "review", priority: 100 };
   }
 
-  // Review states next
+  const claimVerdict = claimBand
+    ? { ...getClaimAssessmentPresentation(claimBand), detail: CLAIM_VERDICT_DETAIL }
+    : null;
+
+  // Review states next. A claim's verdict stays visible while an expert review
+  // is pending, marked as such; without one there is only the review to show.
   if (status === "under_expert_review") {
+    if (claimVerdict) {
+      return {
+        ...claimVerdict,
+        priority: 80,
+        note: "Expert review pending",
+        detail: "The verdict for the claim in this post. An expert has not reviewed it yet, and may change it.",
+      };
+    }
     return { label: "Under Expert Review", icon: "search", tone: "review", priority: 80 };
   }
   if (status === "under_appeal_review") {
@@ -124,12 +139,9 @@ export function getTrustVerdict(input: TrustVerdictInput): TrustVerdict {
   }
 
   // A post about a checked claim shows that claim's verdict, not a count of its
-  // own sources, so the post and the claim page always agree. Expert decisions
-  // and reviews, above, still come first. A moderation flag, below, is only
-  // outranked by "Contradicted", as it is for source-based verdicts.
-  const claimVerdict = claimBand
-    ? { ...getClaimAssessmentPresentation(claimBand), detail: CLAIM_VERDICT_DETAIL }
-    : null;
+  // own sources, so the post and the claim page always agree. Expert decisions,
+  // above, still come first. A moderation flag, below, is only outranked by
+  // "Contradicted", as it is for source-based verdicts.
   if (claimVerdict && claimBand === "contradicted") {
     return { ...claimVerdict, priority: 70 };
   }

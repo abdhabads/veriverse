@@ -1,3 +1,4 @@
+import { isEvidenceHighlight } from "@/lib/discoveryPresentation";
 // tests/unit/trustVerdict.test.ts
 import { describe, it, expect } from "vitest";
 import { getTrustVerdict } from "@/lib/trustPresentation";
@@ -200,11 +201,25 @@ describe("a post about a checked claim", () => {
     expect(label({ claimBand: "insufficient_evidence", verificationScore: 0.95 })).toBe("Insufficient Evidence");
   });
 
-  it("never overrides experts, reviews or a moderation flag", () => {
+  it("never overrides experts, appeals or a moderation flag", () => {
     expect(label({ claimBand: "contradicted", expertDecision: "verified" })).toBe("Expert Verified");
-    expect(label({ claimBand: "well_supported", status: "under_expert_review" })).toBe("Under Expert Review");
     expect(label({ claimBand: "well_supported", status: "under_appeal_review" })).toBe("Under Appeal");
     expect(label({ claimBand: "well_supported", status: "flagged" })).toBe("Flagged");
+  });
+
+  it("keeps the verdict visible while an expert review is pending, and says so", () => {
+    const pending = { claimBand: "contradicted", status: "under_expert_review" };
+    expect(getTrustVerdict(pending)).toMatchObject({ label: "Contradicted", tone: "negative", note: "Expert review pending" });
+    expect(getTrustVerdict({ ...pending, expertDecision: "verified" })).toEqual(
+      expect.not.objectContaining({ note: expect.anything() })
+    );
+    expect(getTrustVerdict({ status: "under_expert_review" })).toMatchObject({ label: "Under Expert Review" });
+    expect(getTrustVerdict({ status: "unverified", claimBand: "contradicted" }).note).toBeUndefined();
+  });
+
+  it("does not highlight a supported post until its review is done", () => {
+    expect(isEvidenceHighlight({ status: "under_expert_review", claimBand: "well_supported" })).toBe(false);
+    expect(isEvidenceHighlight({ status: "unverified", claimBand: "well_supported" })).toBe(true);
   });
 
   it("keeps the old label when there is no claim verdict", () => {

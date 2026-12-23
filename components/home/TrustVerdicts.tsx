@@ -1,11 +1,18 @@
+const GREEN = { bg: "#DEEEDF", color: "#2C6B3C", border: "#BFE0C4" };
+const RED = { bg: "#F8DEDB", color: "#B23B30", border: "#F0C2BD" };
+const GOLD = { bg: "#F1E4C7", color: "#8A6D2F", border: "#E5D3A3" };
+const GREY = { bg: "#E9E9E9", color: "#666666", border: "#D8D8D8" };
+
+// The labels in lib/claimPresentation.ts and lib/trustPresentation.ts.
 const VERDICTS = [
-  { label: "Strongly Supported", icon: "✓", bg: "#DEEEDF", color: "#2C6B3C", border: "#BFE0C4", desc: "Retrieved sources broadly support this claim." },
-  { label: "Contradicted", icon: "✕", bg: "#F8DEDB", color: "#B23B30", border: "#F0C2BD", desc: "Retrieved sources directly oppose this claim." },
-  { label: "Under Expert Review", icon: "🔍", bg: "#F1E4C7", color: "#8A6D2F", border: "#E5D3A3", desc: "A sensitive claim, awaiting a qualified reviewer's judgment." },
-  { label: "Evaluating", icon: "🕐", bg: "#E9E9E9", color: "#666666", border: "#D8D8D8", desc: "Just posted — the pipeline is still gathering sources." },
-  { label: "Expert Verified", icon: "✓", bg: "#DEEEDF", color: "#1F5C2E", border: "#BFE0C4", desc: "A qualified reviewer confirmed this claim against the evidence." },
-  { label: "Expert Rejected", icon: "✕", bg: "#F8DEDB", color: "#8F241B", border: "#F0C2BD", desc: "A qualified reviewer found this claim false." },
-  { label: "Disputed", icon: "~", bg: "#EFE3F5", color: "#6B3D8A", border: "#DCC3EE", desc: "The evidence is genuinely contested or insufficient — and VeriVerse says so, rather than forcing a false verdict." },
+  { label: "Well Supported", icon: "✓", ...GREEN, desc: "The pages we read support this claim, including more than one independent source." },
+  { label: "Weakly Supported", icon: "!", ...GOLD, desc: "The pages we read support this claim, but several independent sources have not confirmed it." },
+  { label: "Contradicted", icon: "✕", ...RED, desc: "The pages we read show this claim is wrong." },
+  { label: "Contested", icon: "!", ...GOLD, desc: "Good sources disagree, or the claim is only partly true." },
+  { label: "Insufficient Evidence", icon: "○", ...GREY, desc: "The pages we read do not settle this claim. That does not mean it is false." },
+  { label: "Expert review pending", icon: "🔍", ...GOLD, desc: "Shown beside a verdict on a sensitive topic, until a qualified reviewer has looked at it." },
+  { label: "Expert Verified", icon: "✓", ...GREEN, desc: "A qualified reviewer confirmed this claim against the evidence." },
+  { label: "Expert Rejected", icon: "✕", ...RED, desc: "A qualified reviewer found this claim false." },
 ];
 
 export default function TrustVerdicts() {
@@ -19,8 +26,8 @@ export default function TrustVerdicts() {
           Every badge means something specific.
         </h2>
         <p className="mx-auto mb-12 max-w-xl text-sm leading-relaxed text-gray-500">
-          No vague labels. Every post on VeriVerse carries one of these verdicts, so
-          you always know exactly what kind of confidence you&apos;re looking at.
+          No vague labels. These are the main ones you&apos;ll see on posts, so you
+          know what each verdict rests on.
         </p>
       </div>
 
