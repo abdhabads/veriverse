@@ -87,7 +87,7 @@ export default function ExpertPage() {
 
   async function reviewPost(
     postId: string,
-    decision: "verified" | "false" | "disputed"
+    decision: "verified" | "false" | "disputed" | "not_a_claim"
   ) {
     setPendingPostId(postId);
 
@@ -101,7 +101,11 @@ export default function ExpertPage() {
       onSuccess: () => {
         setPosts((prev) => prev.filter((post) => String(post._id) !== String(postId)));
         setNotes((prev) => ({ ...prev, [postId]: "" }));
-        showSuccess(`Expert decision "${decision}" submitted.`);
+        showSuccess(
+          decision === "not_a_claim"
+            ? "Marked as not a factual claim. The author's reputation is unchanged."
+            : `Expert decision "${decision}" submitted.`
+        );
       },
       onError: showError,
       onFinally: () => setPendingPostId(""),
@@ -229,12 +233,24 @@ export default function ExpertPage() {
                 </button>
 
                 <button
+                  onClick={() => reviewPost(post._id, "not_a_claim")}
+                  disabled={pendingPostId === post._id}
+                  className="vv-btn-secondary"
+                >
+                  {pendingPostId === post._id ? "Working..." : "Not a factual claim"}
+                </button>
+
+                <button
                   onClick={() => router.push(`/posts/${post._id}`)}
                   className="vv-btn-secondary"
                 >
                   Open Post
                 </button>
               </div>
+              <p className="mt-3 text-xs text-slate-500">
+                Use &ldquo;Not a factual claim&rdquo; for opinions, jokes and sayings. It closes the
+                review without changing anyone&rsquo;s reputation.
+              </p>
             </div>
           ))}
         </div>

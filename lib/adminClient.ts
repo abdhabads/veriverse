@@ -132,7 +132,7 @@ export async function fetchExpertQueue() {
 
 export async function submitExpertDecision(payload: {
   postId: string;
-  decision: "verified" | "false" | "disputed";
+  decision: "verified" | "false" | "disputed" | "not_a_claim";
   note?: string;
 }) {
   const res = await api.patch(`/expert/review/${payload.postId}`, {

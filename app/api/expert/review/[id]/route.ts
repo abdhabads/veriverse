@@ -11,6 +11,7 @@ import { setPostTrustStatus } from "@/lib/setPostTrustStatus";
 import { ensureTrustSettlementOnce } from "@/lib/trustSettlementGuard";
 import { evaluateExpertTrustOutcome } from "@/lib/trustEvaluation";
 import { settleTrustOutcome } from "@/lib/trustSettlement";
+import { markNotAClaim } from "@/lib/markNotAClaim";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -31,9 +32,9 @@ export async function PATCH(req: Request, context: RouteContext) {
     }
 
     const { id } = await context.params;
-    const { decision } = await req.json();
+    const { decision, note } = await req.json();
 
-    if (!["verified", "false", "disputed"].includes(decision)) {
+    if (!["verified", "false", "disputed", "not_a_claim"].includes(decision)) {
       return NextResponse.json(
         { success: false, message: "Invalid expert decision" },
         { status: 400 }
@@ -62,6 +63,23 @@ export async function PATCH(req: Request, context: RouteContext) {
       );
     }
 
+    if (decision === "not_a_claim") {
+      const updated =
+        post.status === "under_appeal_review"
+          ? null
+          : await markNotAClaim(post, expert, typeof note === "string" ? note.trim() : "");
+      if (!updated) {
+        return NextResponse.json(
+          { success: false, message: "This post has changed or is under appeal. Refresh the queue." },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json({
+        success: true,
+        message: "Expert review completed",
+        post: { id: updated._id, status: updated.status, contentType: updated.contentType },
+      });
+    }
 
     // 1. Evaluate expert outcome
     const evaluation = evaluateExpertTrustOutcome({
