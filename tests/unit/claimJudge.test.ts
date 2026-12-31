@@ -38,6 +38,7 @@ import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { connectDB } from "@/lib/mongodb";
 import { defaultPageCheck } from "@/lib/sourcePageCheck";
 import { excerptAround } from "@/lib/textUtils";
+import EvidenceObject from "@/models/EvidenceObject";
 import GroundingCache from "@/models/GroundingCache";
 import Claim from "@/models/Claim";
 import TrustAssessment from "@/models/TrustAssessment";
@@ -178,6 +179,29 @@ describe("the claim judge on the live path", () => {
       expect(again.rows[0].supportingEvidenceIds).toHaveLength(2);
       // Nothing new to say, so a third check changes nothing.
       expect((await check(claim)).rows).toHaveLength(2);
+    } finally {
+      defaultPageCheck.judgePages = wrong;
+    }
+  });
+
+  it("clears old wrong labels for pages the new check does not find", async () => {
+    const { claimId } = await check(claim);
+    // As stored before labels had a version, for a page that never comes up again.
+    const row = (await EvidenceObject.findOne({ claimId }).lean()) as any;
+    await EvidenceObject.updateMany({ claimId }, { $set: { labelVersion: null } });
+    const old = await EvidenceObject.create({
+      ...row, _id: new mongoose.Types.ObjectId(), sourceUrl: "https://noaa.gov/round?pubDate=1", domain: "noaa.gov",
+      stance: "supports", evidenceText: SENTENCE, evidenceHash: "old", labelVersion: null, retrievedAt: new Date(0),
+    });
+    const wrong = defaultPageCheck.judgePages;
+    defaultPageCheck.judgePages = async (_claim, pages) =>
+      new Map(pages.map(({ id }) => [id, { stance: "contradicts" as const, quote: SENTENCE }]));
+    try {
+      await check(claim);
+      const { evidence } = await page(claimId);
+      expect(evidence.supporting).toEqual([]);
+      expect(evidence.contradicting.map((item: any) => item.domain).sort()).toEqual(["guardian.ng", "punchng.com"]);
+      expect(await EvidenceObject.findById(old._id)).not.toBeNull();
     } finally {
       defaultPageCheck.judgePages = wrong;
     }

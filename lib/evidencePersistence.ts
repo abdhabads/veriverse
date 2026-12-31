@@ -31,6 +31,8 @@ export type EvidenceCandidate = {
   // assignEvidenceToComponent. Optional/additive; null when not determined
   // (including every candidate from before this sprint).
   claimComponentId?: string | null;
+  // Set when the page itself was read and labelled the current way.
+  labelVersion?: string;
 };
 
 export type PersistedEvidenceObject = {
@@ -55,21 +57,40 @@ function derivePublisherFromDomain(domain: string): string {
   return (domain || "").trim();
 }
 
-// A page can be read again and labelled differently, which corrects the earlier
-// reading. Rows are never edited, because past assessments point to them, so the
-// older ones are left out here. Only a reading with an exact quote can replace
-// another.
-export function withoutReplacedEvidence<
-  T extends { sourceUrl: string; stance: string; evidenceText?: string | null; retrievedAt?: Date | null },
->(rows: T[]): T[] {
+// Bump when the way a page is labelled for or against a claim changes in
+// lib/sourcePageCheck.ts, so that older labels can be told apart.
+export const SOURCE_LABEL_VERSION = "source-label-v2";
+
+type LabelledRow = {
+  sourceUrl: string;
+  stance: string;
+  provider?: string;
+  evidenceText?: string | null;
+  labelVersion?: string | null;
+  retrievedAt?: Date | null;
+};
+
+// Leaves out readings that a later check has replaced. Rows are never edited,
+// because past assessments point to them.
+//
+// 1. Once a claim has labels made the current way, quoted labels made an older
+//    way are left out. The older way often had them the wrong way round, and
+//    the page may never come up in a search again to be corrected.
+// 2. A page read again with an exact quote and a different label replaces the
+//    earlier reading.
+export function withoutReplacedEvidence<T extends LabelledRow>(rows: T[]): T[] {
+  const isCurrent = (row: T) => row.labelVersion === SOURCE_LABEL_VERSION;
+  const isOutdated = (row: T) => Boolean(row.evidenceText) && row.provider === "openai" && !isCurrent(row);
+  const kept = rows.some(isCurrent) ? rows.filter((row) => !isOutdated(row)) : rows;
+
   const time = (row: T) => row.retrievedAt?.getTime() ?? 0;
   const latest = new Map<string, T>();
-  for (const row of rows) {
+  for (const row of kept) {
     if (!row.evidenceText) continue;
     const other = latest.get(row.sourceUrl);
     if (!other || time(row) > time(other)) latest.set(row.sourceUrl, row);
   }
-  return rows.filter((row) => {
+  return kept.filter((row) => {
     const newer = latest.get(row.sourceUrl);
     return !newer || newer.stance === row.stance || time(row) >= time(newer);
   });
@@ -87,8 +108,8 @@ export function withoutReplacedEvidence<
 // a re-retrieval of evidence already on record, not new evidence - Phase 5's
 // "do not create duplicate evidence merely because multiple posts refer to
 // the same claim" - and the existing row is reused instead of duplicated. The
-// exception is the same quote with a different stance: that is a corrected
-// reading, and gets its own row (see withoutReplacedEvidence).
+// exception is the same quote with a different stance, or labelled a newer way:
+// that is a new reading, and gets its own row (see withoutReplacedEvidence).
 export async function persistEvidenceObjects(params: {
   contentHash: string;
   claimId?: string | null;
@@ -138,6 +159,7 @@ export async function persistEvidenceObjects(params: {
       evidenceEnd: candidate.evidenceEnd,
       evidenceHash: candidate.evidenceHash,
       provider: candidate.provider,
+      labelVersion: candidate.labelVersion ?? null,
       providerRunId,
     };
 
@@ -147,7 +169,10 @@ export async function persistEvidenceObjects(params: {
         sourceUrl: doc.sourceUrl,
         evidenceHash: doc.evidenceHash,
       }).sort({ retrievedAt: -1 });
-      if (existing && (!doc.evidenceHash || existing.stance === doc.stance)) {
+      const isSameReading =
+        !doc.evidenceHash ||
+        (existing?.stance === doc.stance && (existing?.labelVersion ?? null) === doc.labelVersion);
+      if (existing && isSameReading) {
         results.push({
           evidenceObjectId: String(existing._id),
           sourceUrl: existing.sourceUrl,

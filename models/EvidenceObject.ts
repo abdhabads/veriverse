@@ -169,6 +169,12 @@ const EvidenceObjectSchema = new Schema(
       default: null,
     },
 
+    // How the stance of a quoted page was decided (SOURCE_LABEL_VERSION in
+    // lib/evidencePersistence.ts). Null on rows from before this was recorded.
+    labelVersion: {
+      type: String,
+      default: null,
+    },
     provider: {
       type: String,
       enum: ["openai", "tavily"],

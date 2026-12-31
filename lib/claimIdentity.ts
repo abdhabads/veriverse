@@ -175,7 +175,6 @@ export type EvidenceForClaim = {
   stanceConfidence: number;
   independenceGroup: string;
   sourceType: SourceType;
-  sourceUrl?: string;
 };
 
 // Everything currently attached to a claim, in the shape lib/evidenceScoring.ts
@@ -188,7 +187,7 @@ export async function getExistingEvidenceForClaim(
 ): Promise<EvidenceForClaim[]> {
   const docs = withoutReplacedEvidence(
     await EvidenceObject.find({ claimId }).select(
-      "stance authorityScore relevanceScore stanceConfidence independenceGroup sourceType sourceUrl evidenceText retrievedAt"
+      "stance authorityScore relevanceScore stanceConfidence independenceGroup sourceType sourceUrl evidenceText retrievedAt provider labelVersion"
     )
   );
   return docs.map((doc: any) => ({
@@ -199,7 +198,6 @@ export async function getExistingEvidenceForClaim(
     stanceConfidence: doc.stanceConfidence,
     independenceGroup: doc.independenceGroup,
     sourceType: doc.sourceType,
-    sourceUrl: doc.sourceUrl,
   }));
 }
 

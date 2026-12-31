@@ -6,6 +6,7 @@
 // quote is kept only if it appears there word for word.
 import { extractArticleContent } from "@/lib/articleExtraction";
 import { fetchPublicHtml } from "@/lib/boundedFetch";
+import { SOURCE_LABEL_VERSION } from "@/lib/evidencePersistence";
 import type { GroundingResult, GroundingSource } from "@/lib/groundedFactCheck";
 import { logEvent } from "@/lib/logger";
 import { getOpenAIClient } from "@/lib/openai";
@@ -337,6 +338,7 @@ export async function checkSourcePages(
           stance: judgement.stance,
           stanceConfidence: CONFIRMED,
           evidenceText: quote,
+          labelVersion: SOURCE_LABEL_VERSION,
         },
       };
     }
