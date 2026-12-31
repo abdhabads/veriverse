@@ -255,6 +255,7 @@ export function settleLabels(grounding: GroundingResult, judgement: Judgement): 
             stance: "context" as const,
             stanceConfidence: Math.min(candidate.stanceConfidence, 0.3),
             evidenceText: null,
+            labelVersion: undefined,
             evidenceStart: null,
             evidenceEnd: null,
           }

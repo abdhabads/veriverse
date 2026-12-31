@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withoutReplacedEvidence } from "@/lib/evidencePersistence";
+import { SOURCE_LABEL_VERSION, withoutReplacedEvidence } from "@/lib/evidencePersistence";
 
 const row = (sourceUrl: string, stance: string, day: number, evidenceText: string | null = "A quote.") => ({
   sourceUrl, stance, evidenceText, retrievedAt: new Date(2026, 0, day),
@@ -19,5 +19,15 @@ describe("withoutReplacedEvidence", () => {
   it("never replaces a quoted reading with one that has no quote", () => {
     const rows = [row("a", "supports", 1), row("a", "context", 2, null)];
     expect(withoutReplacedEvidence(rows)).toEqual(rows);
+  });
+
+  it("leaves out old quoted labels once a claim has current ones, even for other pages", () => {
+    const old = { ...row("noaa?pubDate=1", "supports", 1), provider: "openai" };
+    const unread = { ...row("closed-to-readers", "contradicts", 1, null), provider: "openai" };
+    const backup = { ...row("backup", "contradicts", 1), provider: "tavily" };
+    const current = { ...row("noaa", "contradicts", 2), provider: "openai", labelVersion: SOURCE_LABEL_VERSION };
+    expect(withoutReplacedEvidence([old, unread, backup, current])).toEqual([unread, backup, current]);
+    // Nothing better is known yet, so nothing is hidden.
+    expect(withoutReplacedEvidence([old, unread, backup])).toEqual([old, unread, backup]);
   });
 });

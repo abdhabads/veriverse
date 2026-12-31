@@ -83,7 +83,7 @@ export type EvidenceRow = EvidenceStrengthInput & { id: string };
 export async function loadEvidenceForClaim(claimId: string): Promise<EvidenceRow[]> {
   const docs = withoutReplacedEvidence(
     await EvidenceObject.find({ claimId }).select(
-      "stance authorityScore relevanceScore stanceConfidence domain evidenceHash sourceType publishedAt evidenceText sourceUrl retrievedAt"
+      "stance authorityScore relevanceScore stanceConfidence domain evidenceHash sourceType publishedAt evidenceText sourceUrl retrievedAt provider labelVersion"
     )
   );
   // Stored group labels are only comparable within one search ("group-0" in
