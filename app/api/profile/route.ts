@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
+import { withViewerState } from "@/lib/viewerPostState";
 import { connectDB } from "@/lib/mongodb";
 import User from "@/models/User";
 import Post from "@/models/Post";
@@ -67,7 +68,7 @@ export async function GET(req: Request) {
         moderationStatus: user.moderationStatus,
         suspendedUntil: user.suspendedUntil,
       },
-      posts: await withClaimVerdicts(posts),
+      posts: await withViewerState(await withClaimVerdicts(posts), String(user._id)),
       contribution,
     });
   } catch {

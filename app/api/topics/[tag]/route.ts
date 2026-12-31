@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
+import { withViewerState } from "@/lib/viewerPostState";
 import { connectDB } from "@/lib/mongodb";
 import Post from "@/models/Post";
 import User from "@/models/User";
@@ -65,7 +66,9 @@ export async function GET(req: Request, context: RouteContext) {
     return NextResponse.json({
       success: true,
       tag: tag.toLowerCase(),
-      posts: await withClaimVerdicts(posts),
+      posts: await withViewerState(await withClaimVerdicts(posts), requesterId),
+    }, {
+      headers: { "Cache-Control": "private, no-store" },
     });
   } catch {
     return NextResponse.json(
