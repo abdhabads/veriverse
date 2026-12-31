@@ -3,6 +3,8 @@ type AbuseCheckResult = {
   message?: string;
 };
 
+export const VOTING_LOCK_SCORE = 10;
+
 export function getTodayKey() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -26,7 +28,7 @@ export function canUserVote(params: {
     };
   }
 
-  if (params.riskScore >= 10) {
+  if (params.riskScore >= VOTING_LOCK_SCORE) {
     return {
       allowed: false,
       message: "Your account is temporarily restricted from voting due to suspicious activity.",
