@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
+import { withViewerState } from "@/lib/viewerPostState";
 import { connectDB } from "@/lib/mongodb";
 import Post from "@/models/Post";
 import { getUserIdFromRequest, requireActiveUser } from "@/lib/auth";
@@ -214,7 +215,9 @@ export async function GET(req: Request) {
       .sort({ createdAt: -1 })
       .limit(20);
 
-    const normalizedPosts = (await withClaimVerdicts(posts)).map((post) => {
+    const normalizedPosts = (
+      await withViewerState(await withClaimVerdicts(posts), requesterId)
+    ).map((post) => {
       const likesCount = Number(post.likesCount || 0);
       const repostsCount = Number(post.repostsCount || 0);
       const accurateVotes = Number(post.accurateVotes || 0);

@@ -58,6 +58,8 @@ Important trust-related post fields exposed by multiple endpoints include:
 - `needsExpertReview`
 - `expertDecision`
 
+Post lists and post details also include `viewer` when the request is signed in: `vote` (`accurate`, `inaccurate` or `null`), `liked`, `saved` and `reposted`. Clients should not offer voting when `viewer.vote` is set.
+
 ## 3. Authentication and Session Endpoints
 
 ### `POST /api/register`
@@ -220,6 +222,7 @@ Important trust-related post fields exposed by multiple endpoints include:
 - Purpose: cast a trust vote on a post
 - Product meaning:
   - endorse or oppose claim accuracy
+- A second vote returns `409` with the earlier `voteType`. Repeating the same vote has no other effect; trying a different one adds to the account's risk score.
 
 ### `GET /api/posts/[id]/comments`
 

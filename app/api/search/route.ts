@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
+import { withViewerState } from "@/lib/viewerPostState";
 import { connectDB } from "@/lib/mongodb";
 import User from "@/models/User";
 import Post from "@/models/Post";
@@ -137,7 +138,7 @@ export async function GET(req: Request) {
     const res = NextResponse.json({
       success: true,
       users,
-      posts: await withClaimVerdicts(posts),
+      posts: await withViewerState(await withClaimVerdicts(posts), requesterId),
       hashtags,
     });
     res.headers.set("Cache-Control", "private, no-store");

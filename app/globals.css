@@ -215,6 +215,13 @@ h6 {
     transform: none;
   }
 
+  /* The vote you already cast: locked like the other button, but not faded. */
+  .vv-post-action-chosen:disabled {
+    opacity: 1;
+    border-color: currentColor;
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+
   .vv-post-action-strong {
     background: linear-gradient(135deg, rgba(22, 50, 79, 0.12), rgba(22, 50, 79, 0.05));
     border-color: rgba(22, 50, 79, 0.16);

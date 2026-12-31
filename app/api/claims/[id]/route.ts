@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
+import { withViewerState } from "@/lib/viewerPostState";
 import { connectDB } from "@/lib/mongodb";
 import TrustAssessment from "@/models/TrustAssessment";
 import EvidenceObject from "@/models/EvidenceObject";
@@ -328,7 +329,7 @@ export async function GET(req: Request, context: RouteContext) {
         uncertainty: uncertaintyPayload,
         evidence: evidencePayload,
         history,
-        relatedPosts: await withClaimVerdicts(relatedPosts),
+        relatedPosts: await withViewerState(await withClaimVerdicts(relatedPosts), requesterId),
         follow: { isFollowing, followerCount },
         communityContext,
       },

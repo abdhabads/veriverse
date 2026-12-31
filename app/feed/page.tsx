@@ -90,7 +90,6 @@ export default function FeedPage() {
       if (publishTimerRef.current) clearTimeout(publishTimerRef.current);
     };
   }, []);
-  const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
   const [followedUserIds, setFollowedUserIds] = useState<string[]>([]);
   // P2.10: mobile-only compose sheet. Shares newPostContent/publishPhase
   // with the desktop inline composer (never a second copy of the draft),
@@ -397,13 +396,10 @@ export default function FeedPage() {
       action: () => api.post("/save", { postId }),
       onSuccess: (res) => {
         const saved = res.data.saved ?? true;
-        setSavedPostIds((prev) =>
-          saved
-            ? prev.includes(postId)
-              ? prev
-              : [...prev, postId]
-            : prev.filter((id) => String(id) !== String(postId))
-        );
+        updatePost(postId, (post) => ({
+          ...post,
+          viewer: { vote: null, liked: false, reposted: false, ...post.viewer, saved },
+        }));
         showSuccess(saved ? "Post saved." : "Post removed from saved.");
       },
       onError: showError,
@@ -997,7 +993,6 @@ export default function FeedPage() {
                   onVote={votePost}
                   onRepost={repostPost}
                   onSave={savePost}
-                  isSaved={savedPostIds.includes(post._id)}
                   onDelete={deletePost}
                   onFollow={followUser}
                   onToggleRelation={requestToggleRelation}

@@ -99,6 +99,13 @@ export type Post = {
   repostsCount?: number;
   accurateVotes?: number;
   inaccurateVotes?: number;
+  // What the signed-in person already did. Absent when signed out.
+  viewer?: {
+    vote: "accurate" | "inaccurate" | null;
+    liked: boolean;
+    saved: boolean;
+    reposted: boolean;
+  };
   accurateWeight?: number;
   inaccurateWeight?: number;
   finalized?: boolean;
@@ -334,7 +341,7 @@ export default function PostCard({
   onVote,
   onRepost,
   onSave,
-  isSaved = false,
+  isSaved = Boolean(post.viewer?.saved),
   onDelete,
   onFollow,
   onToggleRelation,
@@ -353,6 +360,8 @@ export default function PostCard({
 
   const isOwnPost = Boolean(currentUserId) && currentUserId === post.author?._id;
   const canEngage = currentUser?.role === "user" || currentUser?.role === "expert";
+  const myVote = post.viewer?.vote ?? null;
+  const cannotVote = Boolean(post.finalized || myVote);
   const isEvidenceExpanded =
     variant === "detail" ? true : isEvidenceExpandedProp ?? internalEvidenceExpanded;
 
@@ -608,27 +617,29 @@ export default function PostCard({
             <>
               <button
                 onClick={() => onVote(post._id, "accurate")}
-                disabled={post.finalized}
-                aria-label={`Endorse post by ${post.author?.username}`}
-                aria-disabled={post.finalized}
-                className={`vv-post-action-button vv-post-action-strong vv-focus-ring`}
+                disabled={cannotVote}
+                aria-label={`${myVote === "accurate" ? "You endorsed the" : "Endorse"} post by ${post.author?.username}`}
+                aria-pressed={myVote === "accurate"}
+                aria-disabled={cannotVote}
+                className={`vv-post-action-button vv-post-action-strong vv-focus-ring ${myVote === "accurate" ? "vv-post-action-chosen" : ""}`}
               >
                 <span className="flex items-center gap-1.5">
                   <ActionIcon name="thumbsUp" />
-                  <span className="hidden sm:inline">Endorse</span>
+                  <span className="hidden sm:inline">{myVote === "accurate" ? "Endorsed" : "Endorse"}</span>
                 </span>
                 <span>{post.accurateVotes || 0}</span>
               </button>
               <button
                 onClick={() => onVote(post._id, "inaccurate")}
-                disabled={post.finalized}
-                aria-label={`Oppose post by ${post.author?.username}`}
-                aria-disabled={post.finalized}
-                className={`vv-post-action-button vv-post-action-oppose vv-focus-ring`}
+                disabled={cannotVote}
+                aria-label={`${myVote === "inaccurate" ? "You opposed the" : "Oppose"} post by ${post.author?.username}`}
+                aria-pressed={myVote === "inaccurate"}
+                aria-disabled={cannotVote}
+                className={`vv-post-action-button vv-post-action-oppose vv-focus-ring ${myVote === "inaccurate" ? "vv-post-action-chosen" : ""}`}
               >
                 <span className="flex items-center gap-1.5">
                   <ActionIcon name="thumbsDown" />
-                  <span className="hidden sm:inline">Oppose</span>
+                  <span className="hidden sm:inline">{myVote === "inaccurate" ? "Opposed" : "Oppose"}</span>
                 </span>
                 <span>{post.inaccurateVotes || 0}</span>
               </button>
@@ -789,9 +800,10 @@ export default function PostCard({
             <>
               <button
                 onClick={() => onVote(post._id, "accurate")}
-                disabled={post.finalized}
-                aria-label={`Endorse post by ${post.author?.username}`}
-                className={`vv-post-action-button vv-post-action-strong vv-focus-ring`}
+                disabled={cannotVote}
+                aria-label={`${myVote === "accurate" ? "You endorsed the" : "Endorse"} post by ${post.author?.username}`}
+                aria-pressed={myVote === "accurate"}
+                className={`vv-post-action-button vv-post-action-strong vv-focus-ring ${myVote === "accurate" ? "vv-post-action-chosen" : ""}`}
               >
                 <span className="flex items-center gap-1.5">
                   <ActionIcon name="thumbsUp" />
@@ -800,9 +812,10 @@ export default function PostCard({
               </button>
               <button
                 onClick={() => onVote(post._id, "inaccurate")}
-                disabled={post.finalized}
-                aria-label={`Oppose post by ${post.author?.username}`}
-                className={`vv-post-action-button vv-post-action-oppose vv-focus-ring`}
+                disabled={cannotVote}
+                aria-label={`${myVote === "inaccurate" ? "You opposed the" : "Oppose"} post by ${post.author?.username}`}
+                aria-pressed={myVote === "inaccurate"}
+                className={`vv-post-action-button vv-post-action-oppose vv-focus-ring ${myVote === "inaccurate" ? "vv-post-action-chosen" : ""}`}
               >
                 <span className="flex items-center gap-1.5">
                   <ActionIcon name="thumbsDown" />

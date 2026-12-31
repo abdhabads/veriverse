@@ -18,10 +18,19 @@ import { ensureTrustSettlementOnce } from "@/lib/trustSettlementGuard";
 import { evaluateCommunityTrust } from "@/lib/trustEvaluation";
 import { settleTrustOutcome } from "@/lib/trustSettlement";
 import { canCommunityFinalizePost } from "@/lib/trustFinalization";
+import { withViewerState } from "@/lib/viewerPostState";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
+
+// Clients merge this post over the one on screen, so it carries the author's
+// details, not just an id, and the vote that was just cast.
+async function voteRecorded(message: string, post: InstanceType<typeof Post>, userId: string) {
+  await post.populate("author", "username reputation avatarUrl badges");
+  const [voted] = await withViewerState([post], userId);
+  return NextResponse.json({ success: true, message, post: voted });
+}
 
 export async function POST(req: Request, context: RouteContext) {
   try {
@@ -86,15 +95,24 @@ export async function POST(req: Request, context: RouteContext) {
 
     const existingVote = await Vote.findOne({ post: postId, user: userId });
     if (existingVote) {
-      const updatedRisk = applySuspicionPenalty(
-        voter.riskScore || 0,
-        voter.suspiciousFlags || 0
-      );
-      voter.riskScore = updatedRisk.riskScore;
-      voter.suspiciousFlags = updatedRisk.suspiciousFlags;
-      await voter.save();
+      // Sending the same vote again changes nothing: it is a double tap, a
+      // retry, or a screen that didn't show the earlier vote. Only an attempt
+      // to cast a second, different vote counts against the account.
+      if (existingVote.voteType !== voteType) {
+        const updatedRisk = applySuspicionPenalty(
+          voter.riskScore || 0,
+          voter.suspiciousFlags || 0
+        );
+        voter.riskScore = updatedRisk.riskScore;
+        voter.suspiciousFlags = updatedRisk.suspiciousFlags;
+        await voter.save();
+      }
       return NextResponse.json(
-        { success: false, message: "You already voted on this post" },
+        {
+          success: false,
+          message: "You already voted on this post",
+          voteType: existingVote.voteType,
+        },
         { status: 409 }
       );
     }
@@ -131,22 +149,14 @@ export async function POST(req: Request, context: RouteContext) {
     // Check if post is eligible for community finalization
     if (!canCommunityFinalizePost(post)) {
       await post.save();
-      return NextResponse.json({
-        success: true,
-        message: "Vote recorded",
-        post,
-      });
+      return await voteRecorded("Vote recorded", post, userId);
     }
 
 
     await post.save();
 
     if (!canCommunityFinalizePost(post)) {
-      return NextResponse.json({
-        success: true,
-        message: "Vote recorded. Post is not eligible for community finalization.",
-        post,
-      });
+      return await voteRecorded("Vote recorded. Post is not eligible for community finalization.", post, userId);
     }
 
     const evaluation = evaluateCommunityTrust({
@@ -157,11 +167,7 @@ export async function POST(req: Request, context: RouteContext) {
     });
 
     if (!evaluation || !evaluation.shouldFinalize) {
-      return NextResponse.json({
-        success: true,
-        message: "Vote recorded",
-        post,
-      });
+      return await voteRecorded("Vote recorded", post, userId);
     }
 
     const communityEventType =
@@ -184,11 +190,7 @@ export async function POST(req: Request, context: RouteContext) {
 // Duplicate and misplaced code removed after main POST handler
 
     if (!settlementCheck.shouldApply) {
-      return NextResponse.json({
-        success: true,
-        message: "Trust settlement already applied for this version",
-        post,
-      });
+      return await voteRecorded("Trust settlement already applied for this version", post, userId);
     }
 
     setPostTrustStatus(post, evaluation.finalStatus);
@@ -213,11 +215,7 @@ export async function POST(req: Request, context: RouteContext) {
       trustEventKey: settlementCheck.eventKey,
     });
 
-    return NextResponse.json({
-      success: true,
-      message: "Vote submitted and post finalized",
-      post,
-    });
+    return await voteRecorded("Vote submitted and post finalized", post, userId);
   } catch (error) {
     console.error("POST /api/posts/[id]/vote error:", error);
     return NextResponse.json(

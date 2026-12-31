@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
+import { withViewerState } from "@/lib/viewerPostState";
 import { connectDB } from "@/lib/mongodb";
 import SavedPost from "@/models/SavedPost";
 import { getUserFromRequest } from "@/lib/auth";
@@ -22,7 +23,10 @@ export async function GET(req: Request) {
       })
       .sort({ createdAt: -1 });
 
-    const posts = await withClaimVerdicts(saved.map((item) => item.post));
+    const posts = await withViewerState(
+      await withClaimVerdicts(saved.map((item) => item.post)),
+      String(user._id)
+    );
 
     return NextResponse.json({
       success: true,
