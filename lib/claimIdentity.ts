@@ -1,5 +1,6 @@
 import Claim from "@/models/Claim";
 import ClaimAssessmentSnapshot from "@/models/ClaimAssessmentSnapshot";
+import { withoutReplacedEvidence } from "@/lib/evidencePersistence";
 import EvidenceObject from "@/models/EvidenceObject";
 import {
   computeClaimIdentity,
@@ -174,6 +175,7 @@ export type EvidenceForClaim = {
   stanceConfidence: number;
   independenceGroup: string;
   sourceType: SourceType;
+  sourceUrl?: string;
 };
 
 // Everything currently attached to a claim, in the shape lib/evidenceScoring.ts
@@ -184,8 +186,10 @@ export type EvidenceForClaim = {
 export async function getExistingEvidenceForClaim(
   claimId: string
 ): Promise<EvidenceForClaim[]> {
-  const docs = await EvidenceObject.find({ claimId }).select(
-    "stance authorityScore relevanceScore stanceConfidence independenceGroup sourceType"
+  const docs = withoutReplacedEvidence(
+    await EvidenceObject.find({ claimId }).select(
+      "stance authorityScore relevanceScore stanceConfidence independenceGroup sourceType sourceUrl evidenceText retrievedAt"
+    )
   );
   return docs.map((doc: any) => ({
     id: String(doc._id),
@@ -195,6 +199,7 @@ export async function getExistingEvidenceForClaim(
     stanceConfidence: doc.stanceConfidence,
     independenceGroup: doc.independenceGroup,
     sourceType: doc.sourceType,
+    sourceUrl: doc.sourceUrl,
   }));
 }
 

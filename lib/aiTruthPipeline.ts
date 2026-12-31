@@ -45,7 +45,7 @@ export type FullTruthPipelineResult = {
   claimVerdict?: ClaimVerdict | null;
 };
 
-export const TRUTH_PIPELINE_CACHE_VERSION = "22";
+export const TRUTH_PIPELINE_CACHE_VERSION = "23";
 import { screenContentWithAI, AiScreeningResult } from "@/lib/aiModeration";
 import { runGroundedFactCheck } from "@/lib/groundedFactCheck";
 import { checkSourcePages } from "@/lib/sourcePageCheck";
@@ -391,7 +391,18 @@ export async function evaluateContentTruthPipeline(
         independenceGroup: item.independenceGroup,
         sourceType: item.sourceType,
       }));
-    const priorAsItemLike: EvidenceItemLike[] = priorClaimEvidence.map((item) => ({
+    // Leaves out an earlier reading of a page that this run just corrected.
+    const corrected = new Map(
+      persisted.flatMap((item, index) =>
+        item.created && webGrounding.evidenceCandidates[index]?.evidenceText
+          ? [[item.sourceUrl, item.stance] as const]
+          : []
+      )
+    );
+    const stillStands = priorClaimEvidence.filter(
+      (item) => (corrected.get(item.sourceUrl ?? "") ?? item.stance) === item.stance
+    );
+    const priorAsItemLike: EvidenceItemLike[] = stillStands.map((item) => ({
       stance: item.stance,
       authorityScore: item.authorityScore,
       relevanceScore: item.relevanceScore,

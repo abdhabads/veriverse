@@ -126,20 +126,60 @@ describe("the claim judge on the live path", () => {
     expect(refuted).toMatchObject({ aiLabel: "high_risk", claimVerdict: { band: "contradicted", confidence: "moderate" } });
     expect(refuted.moderationReasons).toContain("Grounding found contradictory evidence");
 
-    // Every source is read as against the claim, but the judge supports it.
+    // Every source is read as against the claim, but the judge supports it from
+    // the first page. The second keeps its label, and must not decide the risk.
     const readsSupport = defaultPageCheck.judgePages;
     defaultPageCheck.judgePages = async (_claim, pages) =>
       new Map(pages.map(({ id }) => [id, { stance: "contradicts" as const, quote: SENTENCE }]));
     try {
-      ai.judge.mockResolvedValue(answer("supported"));
+      ai.judge.mockResolvedValue(answer("supported", [2]));
       const supported = await screen(`${claim} Again.`);
-      expect(supported).toMatchObject({ aiLabel: "safe", contradictionCount: 2, moderationReasons: [] });
+      expect(supported).toMatchObject({ aiLabel: "safe", contradictionCount: 1, moderationReasons: [] });
       expect(supported.cached).toMatchObject({ aiLabel: "safe", moderationReasons: [] });
 
       process.env.CLAIM_JUDGE_ENABLED = "false";
       expect(await screen(`${claim} Without the judge.`)).toMatchObject({ aiLabel: "high_risk", claimVerdict: null });
     } finally {
       defaultPageCheck.judgePages = readsSupport;
+    }
+  });
+
+  it("never lists a page as support when the verdict relies on it to refute the claim", async () => {
+    // Both pages are labelled "supports", and the judge refutes the claim from them.
+    const { claimId } = await check(claim);
+    const { evidence } = await page(claimId);
+    expect(evidence.supporting).toEqual([]);
+    expect(evidence.context).toHaveLength(2);
+  });
+
+  it("keeps a page that disagrees when the verdict does not rely on it", async () => {
+    ai.judge.mockResolvedValue(answer("refuted", [2]));
+    const { evidence } = await page((await check(claim)).claimId);
+    expect(evidence.supporting.map((item: any) => item.domain)).toEqual(["guardian.ng"]);
+    expect(evidence.context.map((item: any) => item.domain)).toEqual(["punchng.com"]);
+  });
+
+  it("replaces a wrong label when the claim is checked again, and keeps the old record", async () => {
+    // As it was before labels were checked against the verdict.
+    process.env.CLAIM_JUDGE_ENABLED = "false";
+    const { claimId } = await check(claim);
+    expect((await page(claimId)).evidence.supporting).toHaveLength(2);
+    delete process.env.CLAIM_JUDGE_ENABLED;
+
+    const wrong = defaultPageCheck.judgePages;
+    defaultPageCheck.judgePages = async (_claim, pages) =>
+      new Map(pages.map(({ id }) => [id, { stance: "contradicts" as const, quote: SENTENCE }]));
+    try {
+      const again = await check(claim);
+      const shown = await page(claimId);
+      expect(shown.evidence.supporting).toEqual([]);
+      expect(shown.evidence.contradicting).toHaveLength(2);
+      expect(again.rows).toHaveLength(2);
+      expect(again.rows[0].supportingEvidenceIds).toHaveLength(2);
+      // Nothing new to say, so a third check changes nothing.
+      expect((await check(claim)).rows).toHaveLength(2);
+    } finally {
+      defaultPageCheck.judgePages = wrong;
     }
   });
 

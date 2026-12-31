@@ -55,6 +55,26 @@ function derivePublisherFromDomain(domain: string): string {
   return (domain || "").trim();
 }
 
+// A page can be read again and labelled differently, which corrects the earlier
+// reading. Rows are never edited, because past assessments point to them, so the
+// older ones are left out here. Only a reading with an exact quote can replace
+// another.
+export function withoutReplacedEvidence<
+  T extends { sourceUrl: string; stance: string; evidenceText?: string | null; retrievedAt?: Date | null },
+>(rows: T[]): T[] {
+  const time = (row: T) => row.retrievedAt?.getTime() ?? 0;
+  const latest = new Map<string, T>();
+  for (const row of rows) {
+    if (!row.evidenceText) continue;
+    const other = latest.get(row.sourceUrl);
+    if (!other || time(row) > time(other)) latest.set(row.sourceUrl, row);
+  }
+  return rows.filter((row) => {
+    const newer = latest.get(row.sourceUrl);
+    return !newer || newer.stance === row.stance || time(row) >= time(newer);
+  });
+}
+
 // Enriches each candidate with authority/independence, persists one
 // EvidenceObject per candidate, and returns lightweight refs (for attaching
 // evidenceObjectId onto the legacy groundingSources array) plus the fields
@@ -66,7 +86,9 @@ function derivePublisherFromDomain(domain: string): string {
 // whose sourceUrl + evidenceHash already exists for this claim is treated as
 // a re-retrieval of evidence already on record, not new evidence - Phase 5's
 // "do not create duplicate evidence merely because multiple posts refer to
-// the same claim" - and the existing row is reused instead of duplicated.
+// the same claim" - and the existing row is reused instead of duplicated. The
+// exception is the same quote with a different stance: that is a corrected
+// reading, and gets its own row (see withoutReplacedEvidence).
 export async function persistEvidenceObjects(params: {
   contentHash: string;
   claimId?: string | null;
@@ -124,8 +146,8 @@ export async function persistEvidenceObjects(params: {
         claimId,
         sourceUrl: doc.sourceUrl,
         evidenceHash: doc.evidenceHash,
-      });
-      if (existing) {
+      }).sort({ retrievedAt: -1 });
+      if (existing && (!doc.evidenceHash || existing.stance === doc.stance)) {
         results.push({
           evidenceObjectId: String(existing._id),
           sourceUrl: existing.sourceUrl,

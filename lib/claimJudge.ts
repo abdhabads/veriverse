@@ -7,7 +7,7 @@ import { getOpenAIClient } from "@/lib/openai";
 import { classifySourceType } from "@/lib/sourceAuthority";
 import { normalizeDomainForGrouping } from "@/lib/sourceIndependence";
 import type { GroundingResult } from "@/lib/groundedFactCheck";
-import { checkSourcePages, defaultPageCheck } from "@/lib/sourcePageCheck";
+import { checkSourcePages, defaultPageCheck, describeStances } from "@/lib/sourcePageCheck";
 import { splitSentences } from "@/lib/textUtils";
 import type { AssessmentBand } from "@/lib/trustAssessment";
 import { withRetry, withTimeout } from "@/lib/withRetry";
@@ -221,6 +221,48 @@ async function attemptJudgement(
   }
 }
 
+// Each page is labelled for or against the claim separately from the verdict,
+// and can be labelled the wrong way round. A page that a clear verdict relies on
+// cannot also point the other way, so such a page is shown as background
+// instead. Pages the verdict does not rely on may really disagree, and keep
+// their label.
+export function settleLabels(grounding: GroundingResult, judgement: Judgement): GroundingResult {
+  const wrong =
+    judgement.band === "contradicted"
+      ? "supports"
+      : judgement.band === "well_supported" || judgement.band === "weakly_supported"
+        ? "contradicts"
+        : null;
+  const reliedOn = new Set(judgement.quotes.map(({ url }) => url));
+  const isWrong = (url: string, stance: string) => stance === wrong && reliedOn.has(url);
+  const count = grounding.groundingSources.filter(({ url, stance }) => isWrong(url, stance)).length;
+  if (count === 0) return grounding;
+
+  logEvent("SOURCE_LABELS_SETTLED", { band: judgement.band, sources: count });
+  const groundingSources = grounding.groundingSources.map((source) =>
+    isWrong(source.url, source.stance)
+      ? { ...source, stance: "context" as const, stanceEvidence: null }
+      : source
+  );
+  return {
+    ...grounding,
+    groundingSources,
+    groundingSummary: describeStances(groundingSources),
+    evidenceCandidates: grounding.evidenceCandidates.map((candidate) =>
+      isWrong(candidate.sourceUrl, candidate.stance)
+        ? {
+            ...candidate,
+            stance: "context" as const,
+            stanceConfidence: Math.min(candidate.stanceConfidence, 0.3),
+            evidenceText: null,
+            evidenceStart: null,
+            evidenceEnd: null,
+          }
+        : candidate
+    ),
+  };
+}
+
 // Checks the source pages, and judges the claim on the same pages at the same
 // time. Never throws because of the judge.
 export async function checkPagesAndJudge(
@@ -249,6 +291,9 @@ export async function checkPagesAndJudge(
     },
   });
 
-  if (verdicts.length > 0) return { grounding, ...(await verdicts[0]) };
+  if (verdicts.length > 0) {
+    const { judgement, error } = await verdicts[0];
+    return { grounding: judgement ? settleLabels(grounding, judgement) : grounding, judgement, error };
+  }
   return { grounding, judgement: urls.length > 0 ? NO_READABLE_PAGES : null, error: null };
 }
