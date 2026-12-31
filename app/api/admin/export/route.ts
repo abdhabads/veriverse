@@ -1,3 +1,4 @@
+import { NON_CLAIM_TYPES } from "@/lib/contentTypes";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { getUserFromRequest } from "@/lib/auth";
@@ -221,12 +222,12 @@ async function buildTrustSummary() {
     // correct - those predate rhetorical/non-claim classification and are
     // ordinary claims.
     Post.aggregate([
-      { $match: { contentType: { $nin: ["question", "instruction"] } } },
+      { $match: { contentType: { $nin: NON_CLAIM_TYPES } } },
       { $group: { _id: null, avg: { $avg: "$verificationScore" } } },
     ]),
     Post.countDocuments({
       verificationScore: { $lt: 0.3, $gt: 0 },
-      contentType: { $nin: ["question", "instruction"] },
+      contentType: { $nin: NON_CLAIM_TYPES },
     }),
   ]);
 

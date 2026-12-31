@@ -45,7 +45,7 @@ export type FullTruthPipelineResult = {
   claimVerdict?: ClaimVerdict | null;
 };
 
-export const TRUTH_PIPELINE_CACHE_VERSION = "24";
+export const TRUTH_PIPELINE_CACHE_VERSION = "25";
 import { screenContentWithAI, AiScreeningResult } from "@/lib/aiModeration";
 import { runGroundedFactCheck } from "@/lib/groundedFactCheck";
 import { checkSourcePages } from "@/lib/sourcePageCheck";

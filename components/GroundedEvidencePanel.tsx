@@ -108,7 +108,7 @@ export function getEvidenceSummary(
   }
 
   if ((sourceCount || 0) > 0) {
-    return "Supporting source context has been collected for this claim.";
+    return "These are the sources found for this claim.";
   }
 
   return "No evidence has been attached yet.";

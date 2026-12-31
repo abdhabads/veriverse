@@ -69,7 +69,8 @@ export async function PATCH(req: Request, context: RouteContext) {
 
     const screening = await evaluateContentTruthPipeline(cleanedContent);
     const hashtags = extractHashtags(cleanedContent);
-    const needsExpertReview = requiresExpertReview(
+    // An opinion has no facts for an expert to check, even about a sensitive topic.
+    const needsExpertReview = screening.contentType !== "opinion" && requiresExpertReview(
       cleanedContent,
       hashtags,
       screening.aiRiskScore,
@@ -105,6 +106,8 @@ export async function PATCH(req: Request, context: RouteContext) {
     post.groundingConfidence = screening.groundingConfidence || 0;
     post.contradictionCount = screening.contradictionCount || 0;
     post.supportCount = screening.supportCount || 0;
+    post.contentType = screening.contentType || "claim";
+    post.extractedClaim = screening.extractedClaim ?? null;
     post.aiProvider = screening.provider || "";
     post.needsExpertReview = needsExpertReview;
     post.lastTrustEvaluatedAt = new Date();

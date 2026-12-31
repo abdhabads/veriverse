@@ -26,6 +26,7 @@ import {
 } from "../lib/trustAssessment";
 import { screenContentWithAI, ContentType } from "../lib/aiModeration";
 import { resolveGroundingPlan } from "../lib/contentTypeRouting";
+import { isNonClaim } from "../lib/contentTypes";
 import { withRetry, withTimeout } from "../lib/withRetry";
 import { hashContent } from "../lib/hash";
 
@@ -49,7 +50,7 @@ const TRUTH_PIPELINE_CACHE_VERSION = "15";
 type HistoricalPostSeed = {
   postId: string;
   content: string;
-  storedContentType: "claim" | "question" | "instruction" | null;
+  storedContentType: ContentType | null;
 };
 
 export const HISTORICAL_POSTS: HistoricalPostSeed[] = [
@@ -160,7 +161,7 @@ type ClassificationResult = {
 // returns, and cannot become eligible without a separate, explicit approval
 // (see requirement 3).
 async function classify(seed: HistoricalPostSeed): Promise<ClassificationResult> {
-  if (seed.storedContentType === "question" || seed.storedContentType === "instruction") {
+  if (isNonClaim(seed.storedContentType)) {
     return {
       eligibility: seed.storedContentType === "question" ? "skip_question" : "skip_instruction",
       classificationSource: "stored",
@@ -215,7 +216,7 @@ async function classify(seed: HistoricalPostSeed): Promise<ClassificationResult>
 // prevented from entering claim resolution at all, not merely left to rely
 // on claimResolvedStage's defensive throw.
 function isNonClaimContentType(contentType: ContentType): boolean {
-  return contentType === "question" || contentType === "instruction";
+  return isNonClaim(contentType);
 }
 
 // Apply-path only wrapper: persists classify()'s result onto the checkpoint.
@@ -568,7 +569,7 @@ async function dryRunReportRow(seed: HistoricalPostSeed) {
   const existingClaim = await Claim.findOne({ identityKey: identity.identityKey }).select("_id");
   const convergesWith = HISTORICAL_POSTS.filter((other) => {
     if (other.postId === seed.postId) return false;
-    if (other.storedContentType === "question" || other.storedContentType === "instruction") return false;
+    if (isNonClaim(other.storedContentType)) return false;
     return computeClaimIdentity(other.content).identityKey === identity.identityKey;
   }).map((other) => other.postId);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ContentType } from "@/lib/contentTypes";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PageWrapper from "@/components/PageWrapper";
@@ -29,7 +30,7 @@ type Appeal = {
     groundingSources?: Array<{
       stance: "supports" | "contradicts" | "context" | "unknown";
     }>;
-    contentType?: "claim" | "question" | "instruction" | "rhetorical_claim";
+    contentType?: ContentType;
   };
 };
 

@@ -1,3 +1,4 @@
+import { isNonClaim, NON_CLAIM_TYPES } from "@/lib/contentTypes";
 import { connectDB } from "@/lib/mongodb";
 import { getUserFromRequest } from "@/lib/auth";
 import { ok, fail } from "@/lib/apiResponse";
@@ -69,15 +70,15 @@ export async function GET(req: Request) {
       // before this field existed), which is correct - those are ordinary
       // claims.
       Post.aggregate([
-        { $match: { contentType: { $nin: ["question", "instruction"] } } },
+        { $match: { contentType: { $nin: NON_CLAIM_TYPES } } },
         { $group: { _id: null, avg: { $avg: "$verificationScore" } } },
       ]),
       Post.countDocuments({
         verificationScore: { $lt: 0.3, $gt: 0 },
-        contentType: { $nin: ["question", "instruction"] },
+        contentType: { $nin: NON_CLAIM_TYPES },
       }),
       Post.aggregate([
-        { $match: { contentType: { $nin: ["question", "instruction"] } } },
+        { $match: { contentType: { $nin: NON_CLAIM_TYPES } } },
         {
           $bucket: {
             groupBy: "$verificationScore",
@@ -121,7 +122,7 @@ export async function GET(req: Request) {
       if (post.trustEvaluationState === "pending") healthTags.push("pending_evaluation");
       if (post.trustEvaluationState === "reopened") healthTags.push("reopened");
       if (activeAppealCount > 0) healthTags.push("active_appeal");
-      if (post.contentType === "question" || post.contentType === "instruction") {
+      if (isNonClaim(post.contentType)) {
         healthTags.push("non_claim");
       }
 

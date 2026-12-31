@@ -11,6 +11,7 @@
 // actually supports.
 "use client";
 
+import type { ContentType } from "@/lib/contentTypes";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -118,7 +119,7 @@ export type Post = {
   contradictionCount?: number;
   supportCount?: number;
   evidenceAssessment?: EvidenceAssessment;
-  contentType?: "claim" | "question" | "instruction" | "rhetorical_claim";
+  contentType?: ContentType;
   needsExpertReview?: boolean;
   expertDecision?: string;
   hasActiveAppeal?: boolean;

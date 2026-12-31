@@ -1,3 +1,4 @@
+import { isNonClaim, type ContentType } from "@/lib/contentTypes";
 import { getClaimAssessmentPresentation } from "@/lib/claimPresentation";
 import type { TrustIconName } from "@/components/TrustIcons";
 
@@ -83,7 +84,7 @@ export type TrustVerdictInput = {
   verificationScore?: number | null;
   contradictionCount?: number;
   groundingSources?: GroundingSourceLike[];
-  contentType?: "claim" | "question" | "instruction" | "rhetorical_claim" | string;
+  contentType?: ContentType | string;
   // The current verdict of the claim this post makes, when there is one. See
   // lib/postClaimVerdicts.ts.
   claimBand?: string | null;
@@ -91,6 +92,9 @@ export type TrustVerdictInput = {
 
 export const NOT_A_CLAIM_DETAIL =
   "This reads as a question or instruction rather than a claim - VeriVerse verifies factual assertions. Try rephrasing as a statement to get a verification check.";
+
+export const OPINION_DETAIL =
+  "This reads as an opinion or a personal statement, so there is nothing for VeriVerse to check against sources.";
 
 const CLAIM_VERDICT_DETAIL = "The verdict for the claim in this post. Open the claim to see why.";
 export const CLAIM_VERDICT_PRIORITY = 55;
@@ -163,7 +167,10 @@ export function getTrustVerdict(input: TrustVerdictInput): TrustVerdict {
   // only applies to "question"/"instruction"; "rhetorical_claim" is fully
   // evaluated on its extracted assertion and falls through to the normal
   // evidence-based verdicts below like any other claim.
-  if (contentType === "question" || contentType === "instruction") {
+  if (isNonClaim(contentType)) {
+    if (contentType === "opinion") {
+      return { label: "Opinion", icon: "circle", tone: "neutral", priority: 35, detail: OPINION_DETAIL };
+    }
     return {
       label: "Not a Claim",
       icon: "circle",

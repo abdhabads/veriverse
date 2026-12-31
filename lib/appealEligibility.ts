@@ -1,3 +1,5 @@
+import { isNonClaim } from "@/lib/contentTypes";
+
 /**
  * A post is normally only appealable once moderation has actually acted on
  * it (flagged/false/disputed). A "question"/"instruction" post never enters
@@ -17,5 +19,5 @@ export function isPostAppealable(post: {
     return true;
   }
 
-  return post.contentType === "question" || post.contentType === "instruction";
+  return isNonClaim(post.contentType);
 }

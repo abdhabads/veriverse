@@ -27,6 +27,7 @@
 // URL mode never certifies the whole page or its publisher - VeriVerse
 // only identifies one primary factual claim from the page and checks it
 // the same way a pasted sentence would be checked.
+import type { ContentType } from "@/lib/contentTypes";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -42,7 +43,7 @@ import {
 type VerifyMode = "text" | "url";
 
 type VerifyResult = {
-  contentType: "claim" | "question" | "instruction" | "rhetorical_claim";
+  contentType: ContentType;
   extractedClaim: string | null;
   claimId: string | null;
   resolution: "existing" | "new" | "no_claim_found";
@@ -255,7 +256,7 @@ function VerifyPageInner() {
           <p className="text-sm leading-6 text-veriverse-dark/70">
             {mode === "url"
               ? "VeriVerse could not identify a factual claim on that page."
-              : "This reads as a question or instruction rather than a factual claim. Try rephrasing it as a statement to get a verification check."}
+              : "This reads as a question, an instruction or an opinion rather than a factual claim. VeriVerse checks statements of fact."}
           </p>
         </div>
       )}

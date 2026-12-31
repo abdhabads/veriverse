@@ -14,6 +14,7 @@
 // Post creation is deliberately absent from this entire file. It never
 // imports models/Post and never calls POST /api/posts. Publishing stays a
 // separate, explicit, already-existing user action.
+import { isNonClaim } from "@/lib/contentTypes";
 import { connectDB } from "@/lib/mongodb";
 import { getUserIdFromRequest } from "@/lib/auth";
 import { screenContentWithAI } from "@/lib/aiModeration";
@@ -166,7 +167,7 @@ export async function POST(req: Request) {
     // classification of it stays consistent with this route's read-only
     // pre-check - see lib/externalVerification.ts's header comment.
     const resolutionText =
-      contentType === "question" || contentType === "instruction"
+      isNonClaim(contentType)
         ? null
         : extractedClaim || candidateText;
 

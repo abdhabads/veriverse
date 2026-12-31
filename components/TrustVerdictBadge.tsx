@@ -1,4 +1,5 @@
 // components/TrustVerdictBadge.tsx
+import type { ContentType } from "@/lib/contentTypes";
 import { getTrustVerdict, type GroundingSourceLike } from "@/lib/trustPresentation";
 import TrustIcon from "@/components/TrustIcons";
 
@@ -8,7 +9,7 @@ type Props = {
   verificationScore?: number | null;
   contradictionCount?: number;
   groundingSources?: GroundingSourceLike[];
-  contentType?: "claim" | "question" | "instruction" | "rhetorical_claim" | string;
+  contentType?: ContentType | string;
   claimBand?: string | null;
 };
 
