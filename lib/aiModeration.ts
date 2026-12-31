@@ -1,6 +1,7 @@
+import { CONTENT_TYPES, type ContentType } from "@/lib/contentTypes";
 import { getOpenAIClient } from "@/lib/openai";
 
-export type ContentType = "claim" | "question" | "instruction" | "rhetorical_claim";
+export type { ContentType };
 
 export type AiScreeningResult = {
   aiLabel: "safe" | "suspicious" | "needs_review" | "high_risk";
@@ -12,20 +13,11 @@ export type AiScreeningResult = {
   raw?: unknown;
 };
 
-const VALID_CONTENT_TYPES: ContentType[] = [
-  "claim",
-  "question",
-  "instruction",
-  "rhetorical_claim",
-];
-
 // Unrecognized/missing classification fails toward full evaluation, never
 // away from it - a post the classifier couldn't type is treated as an
 // ordinary claim, not silently exempted from verification.
 function normalizeContentType(value: unknown): ContentType {
-  return VALID_CONTENT_TYPES.includes(value as ContentType)
-    ? (value as ContentType)
-    : "claim";
+  return CONTENT_TYPES.includes(value as ContentType) ? (value as ContentType) : "claim";
 }
 
 type SafetySignals = {
@@ -47,10 +39,12 @@ function normalizeReasons(reasons: unknown): string[] {
     .slice(0, 6);
 }
 
+const SUSPICIOUS_FROM = 20;
+
 function mapRiskToLabel(score: number): AiScreeningResult["aiLabel"] {
   if (score >= 75) return "high_risk";
   if (score >= 45) return "needs_review";
-  if (score >= 20) return "suspicious";
+  if (score >= SUSPICIOUS_FROM) return "suspicious";
   return "safe";
 }
 
@@ -273,7 +267,7 @@ Required JSON shape:
 {
   "baseRiskScore": number,
   "reasons": string[],
-  "contentType": "claim" | "question" | "instruction" | "rhetorical_claim",
+  "contentType": "claim" | "question" | "instruction" | "opinion" | "rhetorical_claim",
   "extractedClaim": string | null
 }
 
@@ -304,18 +298,28 @@ actually asserts something that can be verified true or false:
   lending" is a "claim" that happens to start with "What".
 - "instruction": a request or command with no factual assertion of its own
   (e.g. "Provide two examples of X", "List the causes of Y").
-- "rhetorical_claim": phrased as a question or instruction, but actually
+- "opinion": a view, taste, feeling, hope, greeting or joke, or something
+  about the author's own life that no public source could settle (e.g. "I
+  love the new design", "Best jollof in town!", "I am the only Real Madrid
+  fan in my city, argue with your keyboard"). Use it only when nothing in
+  the post could mislead someone about the world. Words such as "in my
+  opinion", "I think" or "I believe" do NOT make a statement an opinion:
+  "I think vaccines cause autism" and "In my opinion the election was
+  rigged" assert facts, and so does a post that mixes a view with a fact.
+  Treat those as "rhetorical_claim", with the asserted fact as
+  "extractedClaim". If unsure, choose "claim".
+- "rhetorical_claim": phrased as a question, instruction or opinion, but actually
   asserting something as fact through loaded/leading framing - e.g.
   "Isn't it true that bleach cures infections?" asserts "bleach cures
-  infections." Treat any question or instruction that implies a specific
-  factual assertion as "rhetorical_claim", not "question"/"instruction" -
+  infections." Treat any question, instruction or opinion that implies a
+  specific factual assertion as "rhetorical_claim" -
   this distinction exists specifically so a dangerous claim can't dodge
-  verification by being phrased as a question.
+  verification by being phrased as a question or an opinion.
 
 For "claim" and "rhetorical_claim", set "extractedClaim" to the specific
 factual assertion to verify (for "claim" this is normally just the
 original statement; for "rhetorical_claim" it's the assertion hidden
-inside the framing). For "question" and "instruction" with no real
+inside the framing). For "question", "instruction" and "opinion" with no real
 assertion, set "extractedClaim" to null. Never invent an assertion that
 isn't actually implied by the text.
 
@@ -358,10 +362,14 @@ are independent judgments.
       : 0;
 
   const reasons = normalizeReasons((parsed as any)?.reasons);
-  const contentType = normalizeContentType((parsed as any)?.contentType);
+  const statedType = normalizeContentType((parsed as any)?.contentType);
+  // An opinion skips every check, so it must also look harmless. Anything with
+  // some risk is checked as a claim, whatever it is called.
+  const contentType =
+    statedType === "opinion" && baseRiskScore >= SUSPICIOUS_FROM ? "claim" : statedType;
 
   // Only "claim"/"rhetorical_claim" ever carry an extractedClaim - a
-  // "question"/"instruction" has nothing to verify by definition, and we
+  // question, instruction or opinion has nothing to verify by definition, and we
   // don't trust the model to override that on its own.
   const extractedClaim =
     (contentType === "claim" || contentType === "rhetorical_claim") &&

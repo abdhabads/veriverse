@@ -1,5 +1,6 @@
 "use client";
 
+import { isNonClaim, type ContentType } from "@/lib/contentTypes";
 import { Suspense, useCallback, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import PageWrapper from "@/components/PageWrapper";
@@ -21,7 +22,7 @@ type PostItem = {
   groundingConfidence?: number;
   contradictionCount?: number;
   supportCount?: number;
-  contentType?: "claim" | "question" | "instruction" | "rhetorical_claim";
+  contentType?: ContentType;
   author?: {
     username?: string;
     reputation?: number;
@@ -183,7 +184,7 @@ function AdminQueuesPageContent() {
                           {post.author?.username || "Unknown"}
                         </p>
                         <span className="vv-pill-red">Risk {Number(post.aiRiskScore || 0)}</span>
-                        {post.contentType === "question" || post.contentType === "instruction" ? (
+                        {isNonClaim(post.contentType) ? (
                           <span className="vv-pill-gray">Not a Claim ({post.contentType})</span>
                         ) : null}
                       </div>
@@ -231,7 +232,7 @@ function AdminQueuesPageContent() {
                         <p className="font-medium text-veriverse-dark">
                           {post.author?.username || "Unknown"}
                         </p>
-                        {post.contentType === "question" || post.contentType === "instruction" ? (
+                        {isNonClaim(post.contentType) ? (
                           <span className="vv-pill-gray">Not a Claim ({post.contentType})</span>
                         ) : null}
                       </div>

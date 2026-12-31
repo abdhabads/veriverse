@@ -116,4 +116,18 @@ describe("screenContentWithAI", () => {
     expect(result.contentType).toBe("question");
     expect(result.extractedClaim).toBeNull();
   });
+
+  it("accepts a harmless opinion, but checks a risky one as a claim", async () => {
+    mockModerationResult(false);
+    mockClassifierResult({ baseRiskScore: 5, reasons: [], contentType: "opinion", extractedClaim: "x" });
+    const harmless = await screenContentWithAI("I love the new design.");
+    expect(harmless).toMatchObject({ contentType: "opinion", extractedClaim: null, aiLabel: "safe" });
+
+    mockModerationResult(false);
+    mockClassifierResult({
+      baseRiskScore: 20, reasons: ["Medical claim"], contentType: "opinion", extractedClaim: "Bleach cures infections",
+    });
+    const risky = await screenContentWithAI("In my opinion bleach cures infections.");
+    expect(risky).toMatchObject({ contentType: "claim", extractedClaim: "Bleach cures infections", aiLabel: "suspicious" });
+  });
 });

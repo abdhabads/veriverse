@@ -165,7 +165,7 @@ test("successfully fetches, extracts, and resolves a real public page", async ({
 
   expect(body.submittedUrl).toBe("https://example.com/");
   expect(typeof body.finalUrl).toBe("string");
-  expect(["claim", "question", "instruction", "rhetorical_claim"]).toContain(body.contentType);
+  expect(["claim", "question", "instruction", "opinion", "rhetorical_claim"]).toContain(body.contentType);
   // Anonymous - never mutates regardless of what was found.
   if (body.resolution !== "existing" || body.assessmentStatus !== "available") {
     expect(body.verificationRequired === true || body.resolution === "no_claim_found").toBe(true);

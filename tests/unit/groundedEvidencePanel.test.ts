@@ -31,7 +31,7 @@ describe("getEvidenceSummary", () => {
 
   it("falls back to a generic source-collected message when sources exist but no summary/explanation", () => {
     const summary = getEvidenceSummary("checked", undefined, 3, undefined);
-    expect(summary).toBe("Supporting source context has been collected for this claim.");
+    expect(summary).toBe("These are the sources found for this claim.");
   });
 
   it("renders cleanly for legacy posts with no evidence data at all", () => {

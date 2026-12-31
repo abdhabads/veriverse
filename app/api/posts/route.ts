@@ -1,3 +1,4 @@
+import { isNonClaim } from "@/lib/contentTypes";
 import { NextResponse } from "next/server";
 import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { withViewerState } from "@/lib/viewerPostState";
@@ -43,7 +44,8 @@ export async function POST(req: Request) {
 
     const hashtags = extractHashtags(cleanedContent);
     const screening = await evaluateContentTruthPipeline(cleanedContent);
-    const needsExpertReview = requiresExpertReview(
+    // An opinion has no facts for an expert to check, even about a sensitive topic.
+    const needsExpertReview = screening.contentType !== "opinion" && requiresExpertReview(
       cleanedContent,
       hashtags,
       screening.aiRiskScore,
@@ -131,7 +133,7 @@ export async function POST(req: Request) {
       });
     }
 
-    if (screening.contentType === "question" || screening.contentType === "instruction") {
+    if (isNonClaim(screening.contentType)) {
       await recordTrustEvent({
         postId: String(post._id),
         trustDecisionVersion: Number(post.trustDecisionVersion || 1),

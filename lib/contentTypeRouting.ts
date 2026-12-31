@@ -1,3 +1,4 @@
+import { isNonClaim } from "@/lib/contentTypes";
 import type { ContentType } from "@/lib/aiModeration";
 
 export type GroundingPlan = {
@@ -24,7 +25,7 @@ export function resolveGroundingPlan(input: {
 }): GroundingPlan {
   const { content, contentType, extractedClaim } = input;
 
-  if (contentType === "question" || contentType === "instruction") {
+  if (isNonClaim(contentType)) {
     return { skipGrounding: true, groundingQuery: content };
   }
 

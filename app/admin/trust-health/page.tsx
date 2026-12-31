@@ -1,5 +1,6 @@
 "use client";
 
+import type { ContentType } from "@/lib/contentTypes";
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import PageWrapper from "@/components/PageWrapper";
@@ -41,7 +42,7 @@ type TrustHealthItem = {
   groundingConfidence: number;
   contradictionCount: number;
   supportCount: number;
-  contentType?: "claim" | "question" | "instruction" | "rhetorical_claim";
+  contentType?: ContentType;
   trustEvaluationState: string;
   finalized: boolean;
   appealCount: number;

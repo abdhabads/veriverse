@@ -24,6 +24,7 @@
 // Post creation is deliberately absent from this entire file, exactly as
 // in app/api/verify/route.ts - it never imports models/Post and never
 // calls POST /api/posts.
+import { isNonClaim } from "@/lib/contentTypes";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { screenContentWithAI } from "@/lib/aiModeration";
@@ -267,7 +268,7 @@ export async function POST(req: Request) {
         // available.
         const { contentType, extractedClaim } = await classify(candidateText);
         const resolutionText =
-          contentType === "question" || contentType === "instruction" ? null : extractedClaim || candidateText;
+          isNonClaim(contentType) ? null : extractedClaim || candidateText;
 
         rawResponse = await resolveOrVerifyClaim({
           req,

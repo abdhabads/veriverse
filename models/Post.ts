@@ -1,3 +1,4 @@
+import { CONTENT_TYPES } from "@/lib/contentTypes";
 import mongoose, { Schema, model, models } from "mongoose";
 
 const GroundingSourceSchema = new Schema({
@@ -179,7 +180,7 @@ const PostSchema = new Schema({
   },
   contentType: {
     type: String,
-    enum: ["claim", "question", "instruction", "rhetorical_claim"],
+    enum: CONTENT_TYPES,
     default: "claim",
   },
   extractedClaim: {

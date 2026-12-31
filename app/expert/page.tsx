@@ -1,5 +1,6 @@
 "use client";
 
+import type { ContentType } from "@/lib/contentTypes";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PageWrapper from "@/components/PageWrapper";
@@ -39,7 +40,7 @@ type ExpertPost = {
   groundingConfidence?: number;
   contradictionCount?: number;
   supportCount?: number;
-  contentType?: "claim" | "question" | "instruction" | "rhetorical_claim";
+  contentType?: ContentType;
   hashtags?: string[];
   author: Author;
 };

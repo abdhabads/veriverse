@@ -6,6 +6,7 @@
 // JSX block independently calling getTrustVerdict()) so feed/profile-compact
 // and detail are guaranteed to share the exact same verdict markup for
 // identical claim data, not just the same underlying function call.
+import { isNonClaim, type ContentType } from "@/lib/contentTypes";
 import { getTrustVerdict, type GroundingSourceLike } from "@/lib/trustPresentation";
 import TrustVerdictBadge from "@/components/TrustVerdictBadge";
 
@@ -17,7 +18,7 @@ type Props = {
   supportCount?: number;
   groundingSources?: GroundingSourceLike[];
   groundingStatus?: "not_checked" | "checked" | "insufficient_evidence" | string;
-  contentType?: "claim" | "question" | "instruction" | "rhetorical_claim" | string;
+  contentType?: ContentType | string;
   claimBand?: string | null;
 };
 
@@ -46,10 +47,9 @@ export default function TrustSummaryLine({
   // for content grounding was never run against - showing "0 support · 0
   // contradict" there would misrepresent a skipped check as a real finding
   // of no evidence. Only show counts once grounding has actually run.
-  const isNonClaim = contentType === "question" || contentType === "instruction";
   // The claim's verdict was not reached by counting this post's sources, so the
   // counts would seem to argue with it.
-  const countsAreReal = !claimBand && !isNonClaim && groundingStatus != null && groundingStatus !== "not_checked";
+  const countsAreReal = !claimBand && !isNonClaim(contentType) && groundingStatus != null && groundingStatus !== "not_checked";
 
   return (
     <div
