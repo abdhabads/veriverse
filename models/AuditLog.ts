@@ -27,6 +27,8 @@ const AuditLogSchema = new Schema(
         "admin_user_banned",
         "admin_user_reactivated",
         "admin_user_adjustment",
+        "admin_voting_unlocked",
+        "admin_flag_cleared",
         "admin_role_assigned",
         "admin_expertise_assigned",
         "account_self_deleted",

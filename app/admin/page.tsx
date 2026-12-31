@@ -111,6 +111,9 @@ export default function AdminDashboardPage() {
         <button onClick={() => router.push("/admin/users")} className="vv-btn-secondary">
           Users
         </button>
+        <button onClick={() => router.push("/admin/cleanup")} className="vv-btn-secondary">
+          Clean-up
+        </button>
         <button onClick={() => router.push("/admin/trust-health")} className="vv-btn-secondary">
           Trust Health
         </button>

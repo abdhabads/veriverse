@@ -10,6 +10,16 @@ export async function fetchAdminUsers() {
   return res.data;
 }
 
+export async function fetchCleanup() {
+  const res = await api.get("/admin/cleanup");
+  return res.data;
+}
+
+export async function runCleanup(payload: { userIds?: string[]; postIds?: string[] }) {
+  const res = await api.post("/admin/cleanup", payload);
+  return res.data;
+}
+
 export async function moderateAdminUser(payload: {
   userId: string;
   action: "warn" | "suspend" | "ban" | "reactivate";
