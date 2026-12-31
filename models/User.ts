@@ -1,3 +1,4 @@
+import { publicAvatarUrl } from "@/lib/avatar";
 import { Schema, model, models } from "mongoose";
 import { EXPERTISE_DOMAINS } from "@/lib/expertiseDomains";
 
@@ -25,10 +26,14 @@ const UserSchema = new Schema(
       trim: true,
       maxlength: 300,
     },
+    // Reads as a link, never as the stored image data (see lib/avatar.ts).
     avatarUrl: {
       type: String,
       default: "",
       trim: true,
+      get(this: { _id?: unknown }, stored: string) {
+        return publicAvatarUrl(this._id, stored);
+      },
     },
     reputation: {
       type: Number,
@@ -150,7 +155,12 @@ const UserSchema = new Schema(
       default: null,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    // So the link is also what lands in responses built from whole documents.
+    toJSON: { getters: true, virtuals: false },
+    toObject: { getters: true, virtuals: false },
+  }
 );
 
 UserSchema.index({ moderationStatus: 1, createdAt: -1 });

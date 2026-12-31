@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { withClaimVerdicts } from "@/lib/postClaimVerdicts";
 import { withViewerState } from "@/lib/viewerPostState";
+import { avatarToStore, isOwnAvatarUrl } from "@/lib/avatar";
 import { connectDB } from "@/lib/mongodb";
 import User from "@/models/User";
 import Post from "@/models/Post";
@@ -126,7 +127,7 @@ export async function PATCH(req: Request) {
       user.username = nextUsername;
     }
 
-    if (!isAcceptedAvatarValue(nextAvatarUrl)) {
+    if (!isOwnAvatarUrl(user._id, nextAvatarUrl) && !isAcceptedAvatarValue(nextAvatarUrl)) {
       return NextResponse.json(
         {
           success: false,
@@ -137,7 +138,18 @@ export async function PATCH(req: Request) {
     }
 
     user.bio = bio?.trim?.() || "";
-    user.avatarUrl = nextAvatarUrl;
+    if (nextAvatarUrl.startsWith("data:")) {
+      const photo = await avatarToStore(nextAvatarUrl);
+      if (!photo) {
+        return NextResponse.json(
+          { success: false, message: "That picture couldn't be read. Try a JPG, PNG, WEBP or GIF." },
+          { status: 400 }
+        );
+      }
+      user.avatarUrl = photo;
+    } else if (!isOwnAvatarUrl(user._id, nextAvatarUrl)) {
+      user.avatarUrl = nextAvatarUrl;
+    }
 
     await user.save();
 
