@@ -269,6 +269,14 @@ h6 {
     backdrop-filter: blur(18px);
   }
 
+  /* The blur on cards gives each one its own layer, so a menu inside a card was
+     painted under the next card whatever its own z-index. The card with the open
+     menu is lifted above the others. Stays below the navigation bars (z-50). */
+  :is(.vv-card, .vv-card-soft, .vv-post-comment-shell, .vv-post-comment-thread):has(.vv-post-menu-panel) {
+    position: relative;
+    z-index: 20;
+  }
+
   .vv-post-menu-item {
     @apply flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition;
     color: #16324f;
