@@ -1,3 +1,4 @@
+import { publicAvatarUrl } from "@/lib/avatar";
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
@@ -115,7 +116,7 @@ export async function GET(req: Request, context: RouteContext) {
     const users = rows.slice(0, limit).map((user: any) => ({
       _id: user._id,
       username: user.username,
-      avatarUrl: user.avatarUrl || "",
+      avatarUrl: publicAvatarUrl(user._id, user.avatarUrl),
       reputation: Number(user.reputation || 0),
     }));
 
