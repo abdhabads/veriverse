@@ -22,6 +22,7 @@ const AuditLogSchema = new Schema(
         "expert_verified",
         "expert_false",
         "expert_disputed",
+        "expert_not_a_claim",
         "admin_user_warned",
         "admin_user_suspended",
         "admin_user_banned",

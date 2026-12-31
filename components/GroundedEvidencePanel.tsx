@@ -1,3 +1,4 @@
+import { isNonClaim } from "@/lib/contentTypes";
 import TrustIcon, { type TrustIconName } from "@/components/TrustIcons";
 import type { TrustTone } from "@/lib/trustPresentation";
 import { truncateAtSentence } from "@/lib/textUtils";
@@ -28,6 +29,7 @@ type EvidenceAssessment = {
 };
 
 type GroundedEvidencePanelProps = {
+  contentType?: string;
   groundingStatus?: "not_checked" | "checked" | "insufficient_evidence";
   groundingSummary?: string;
   groundingSources?: GroundingSource[];
@@ -124,6 +126,7 @@ export default function GroundedEvidencePanel({
   evidenceAssessment,
   maxSources,
   compact = false,
+  contentType,
 }: GroundedEvidencePanelProps) {
   const hasContent =
     Boolean(groundingSummary?.trim()) ||
@@ -147,7 +150,9 @@ export default function GroundedEvidencePanel({
           Evidence
         </p>
         <p className="text-sm leading-6 text-veriverse-dark/70">
-          {notCheckedYet
+          {isNonClaim(contentType)
+            ? "This isn't a factual claim, so there is nothing to check."
+            : notCheckedYet
             ? "Evidence check: not yet performed for this claim."
             : "Evidence check: completed - no supporting or contradicting sources were found."}
         </p>

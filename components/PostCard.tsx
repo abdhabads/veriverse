@@ -558,6 +558,7 @@ export default function PostCard({
             {isEvidenceExpanded && (
               <div id={`evidence-panel-${post._id}`} className="mt-2">
                 <GroundedEvidencePanel
+                  contentType={post.contentType}
                   groundingStatus={post.groundingStatus}
                   groundingSummary={post.groundingSummary}
                   groundingSources={post.groundingSources}
