@@ -1,4 +1,5 @@
 import Claim from "@/models/Claim";
+import { withoutReplacedEvidence } from "@/lib/evidencePersistence";
 import EvidenceObject from "@/models/EvidenceObject";
 import TrustAssessment from "@/models/TrustAssessment";
 import {
@@ -80,8 +81,10 @@ function determineAssessmentBand(
 export type EvidenceRow = EvidenceStrengthInput & { id: string };
 
 export async function loadEvidenceForClaim(claimId: string): Promise<EvidenceRow[]> {
-  const docs = await EvidenceObject.find({ claimId }).select(
-    "stance authorityScore relevanceScore stanceConfidence domain evidenceHash sourceType publishedAt evidenceText"
+  const docs = withoutReplacedEvidence(
+    await EvidenceObject.find({ claimId }).select(
+      "stance authorityScore relevanceScore stanceConfidence domain evidenceHash sourceType publishedAt evidenceText sourceUrl retrievedAt"
+    )
   );
   // Stored group labels are only comparable within one search ("group-0" in
   // two searches are unrelated), so groups are worked out again across all of

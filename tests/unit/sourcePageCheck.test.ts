@@ -4,6 +4,7 @@ import {
   checkSourcePages,
   isExactQuote,
   PageJudgement,
+  readJudgements,
   selectExtraUrls,
   selectRelevantExcerpt,
 } from "@/lib/sourcePageCheck";
@@ -177,5 +178,30 @@ describe("selectRelevantExcerpt", () => {
     const excerpt = selectRelevantExcerpt(long, CLAIM);
     expect(excerpt).toContain(REAL_QUOTE);
     expect(excerpt.length).toBeLessThan(3_200);
+  });
+});
+
+describe("readJudgements", () => {
+  it("labels a page by whether the claim is true, not by how convincing the page is", () => {
+    const quote = "There is no rational scientific evidence for a flat earth.";
+    const read = readJudgements({
+      sources: [
+        { id: 0, quote, claimIs: "false" },
+        { id: 1, quote, claimIs: "true" },
+        { id: 2, quote, claimIs: "not_settled" },
+        { id: 3, quote: null, claimIs: "unrelated" },
+      ],
+    });
+    expect([...read]).toEqual([
+      [0, { stance: "contradicts", quote }],
+      [1, { stance: "supports", quote }],
+      [2, { stance: "context", quote: null }],
+      [3, { stance: "unknown", quote: null }],
+    ]);
+  });
+
+  it("ignores answers it does not understand", () => {
+    expect(readJudgements({ sources: [{ id: 0, claimIs: "supports" }, { id: "1", claimIs: "true" }, null] }).size).toBe(0);
+    expect(readJudgements(null).size).toBe(0);
   });
 });
