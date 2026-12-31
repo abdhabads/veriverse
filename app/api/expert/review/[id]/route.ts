@@ -32,7 +32,8 @@ export async function PATCH(req: Request, context: RouteContext) {
     }
 
     const { id } = await context.params;
-    const { decision, note } = await req.json();
+    const { decision, note: rawNote } = await req.json();
+    const note = typeof rawNote === "string" ? rawNote.trim() : "";
 
     if (!["verified", "false", "disputed", "not_a_claim"].includes(decision)) {
       return NextResponse.json(
@@ -67,7 +68,7 @@ export async function PATCH(req: Request, context: RouteContext) {
       const updated =
         post.status === "under_appeal_review"
           ? null
-          : await markNotAClaim(post, expert, typeof note === "string" ? note.trim() : "");
+          : await markNotAClaim(post, expert, note);
       if (!updated) {
         return NextResponse.json(
           { success: false, message: "This post has changed or is under appeal. Refresh the queue." },
@@ -151,7 +152,8 @@ export async function PATCH(req: Request, context: RouteContext) {
       actionType: auditActionType,
       targetPost: post._id,
       targetUser: post.author,
-      note: `Expert review completed with decision: ${decision}.`,
+      // Cut to the field's limit: by now the decision has been applied.
+      note: `Expert review completed with decision: ${decision}. ${note}`.trim().slice(0, 1000),
     });
 
     return NextResponse.json({

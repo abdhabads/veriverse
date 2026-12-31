@@ -1,6 +1,13 @@
 import { attachDatabasePool } from "@vercel/functions";
 import type { MongoClient } from "mongodb";
 import mongoose from "mongoose";
+// Mongoose can only populate() a reference once that model has been loaded, and
+// on the server each route loads only what it imports. These are the models that
+// routes populate without importing, so every route that connects has them.
+import "@/models/Appeal";
+import "@/models/Post";
+import "@/models/Report";
+import "@/models/User";
 
 const getMongoUri = () => {
   const mongoUri = process.env.MONGODB_URI ?? process.env.MONGO_URI;

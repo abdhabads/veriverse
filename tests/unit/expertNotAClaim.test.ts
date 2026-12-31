@@ -103,9 +103,20 @@ it("leaves a post under appeal, or edited since it was opened, alone", async () 
   expect((await Post.findById(stale._id))!.contentType).toBe("claim");
 });
 
-it("still lets an expert mark a claim false", async () => {
+it("still lets an expert mark a claim false, and keeps the note", async () => {
   const { _id } = await addPost();
-  expect((await review("expert", _id, "false")).status).toBe(200);
+  expect((await review("expert", _id, "false", " NASA says otherwise. ")).status).toBe(200);
+  expect(await AuditLog.findOne({ targetPost: _id })).toMatchObject({
+    actionType: "expert_false", note: "Expert review completed with decision: false. NASA says otherwise.",
+  });
   expect(await Post.findById(_id)).toMatchObject({ status: "false", finalized: true });
   expect((await User.findById(users.author))!.reputation).toBe(-4);
+});
+
+it("records a decision whose note is missing, too long or not text", async () => {
+  for (const [note, length] of [[undefined, 48], ["x".repeat(3000), 1000], [{ $ne: 1 }, 48]] as const) {
+    const { _id } = await addPost();
+    expect((await review("expert", _id, "disputed", note)).status).toBe(200);
+    expect((await AuditLog.findOne({ targetPost: _id }))!.note).toHaveLength(length);
+  }
 });

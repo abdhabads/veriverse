@@ -78,12 +78,19 @@ export default function ExpertPage() {
   useProtectedRolePage("expert", loadQueue);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      loadQueue();
+    // Quietly, without the spinner: that would take the note box away from
+    // someone who is typing in it.
+    const interval = setInterval(async () => {
+      try {
+        const data = await fetchExpertQueue();
+        setPosts(data.posts || data.queue || []);
+      } catch {
+        // The list on screen stays. The next refresh may work.
+      }
     }, 30000);
 
     return () => clearInterval(interval);
-  }, [loadQueue]);
+  }, []);
 
   async function reviewPost(
     postId: string,
@@ -197,7 +204,8 @@ export default function ExpertPage() {
               <textarea
                 className="vv-textarea mb-3"
                 rows={3}
-                placeholder="Optional expert review note"
+                maxLength={900}
+                placeholder="Optional note, saved in the audit log"
                 value={notes[post._id] || ""}
                 onChange={(e) =>
                   setNotes((prev) => ({
