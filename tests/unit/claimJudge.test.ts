@@ -264,7 +264,7 @@ describe("the claim judge on the live path", () => {
         : answer("refuted"));
     const { claimId } = await check(hausa);
     const sent = ai.judge.mock.calls.map(([request]) => request.input[1].content);
-    expect(sent.filter((content) => content.includes(english) && content.includes("ruwan ɗumi"))).toHaveLength(2);
+    expect(sent.filter((content) => content.includes(english) && content.includes("ruwan ɗumi"))).toHaveLength(3);
     const shown = await page(claimId);
     expect(shown.explanation.translation).toEqual({ language: "Hausa", english });
     expect(shown.claim.domain).toBe("medical");

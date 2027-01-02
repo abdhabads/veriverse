@@ -48,7 +48,7 @@ export type FullTruthPipelineResult = {
 export const TRUTH_PIPELINE_CACHE_VERSION = "26";
 import { screenContentWithAI, AiScreeningResult } from "@/lib/aiModeration";
 import { runGroundedFactCheck } from "@/lib/groundedFactCheck";
-import { checkSourcePages } from "@/lib/sourcePageCheck";
+import { checkSourcePages, defaultPageCheck } from "@/lib/sourcePageCheck";
 import { claimForChecking, translateClaim } from "@/lib/claimLanguage";
 import { checkPagesAndJudge, isClaimJudgeEnabled, NO_READABLE_PAGES, type ClaimVerdict } from "@/lib/claimJudge";
 import { runTavilyGrounding } from "@/lib/tavilyGrounding";
@@ -322,7 +322,14 @@ export async function evaluateContentTruthPipeline(
       ? { grounding: searchGrounding, judgement: null }
       : isClaimJudgeEnabled()
         ? await checkPagesAndJudge(checkedText, searchGrounding)
-        : { grounding: await checkSourcePages(checkedText, searchGrounding), judgement: null };
+        : {
+            grounding: await checkSourcePages(checkedText, searchGrounding, {
+              ...defaultPageCheck,
+              // Part of the judge's method, so it is switched off with it.
+              confirmQuotes: undefined,
+            }),
+            judgement: null,
+          };
   const webGrounding = checkedGrounding.grounding;
   // One bad moment for the websites must not wipe out what is already known
   // about a claim.

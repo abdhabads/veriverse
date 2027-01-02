@@ -7,6 +7,7 @@ import { classifyClaimDomain } from "@/lib/claimNormalization";
 import { getExpertReviewReasons, requiresExpertReview } from "@/lib/expertReview";
 import type { GroundingResult } from "@/lib/groundedFactCheck";
 import { classifySourceType, isSelfPublished } from "@/lib/sourceAuthority";
+import { checkSourcePages, readUnprovenQuotes } from "@/lib/sourcePageCheck";
 import { splitSentences } from "@/lib/textUtils";
 import { parseClaims } from "@/scripts/accuracy/score";
 
@@ -79,6 +80,57 @@ describe("sources", () => {
     expect(asked).toBe(false);
     expect(judgement).toMatchObject({ band: "insufficient_evidence" });
     expect(judgement?.explanation).toContain("anyone can publish");
+  });
+});
+
+describe("source labels", () => {
+  const url = "https://statehouse.gov.ng/a";
+  const quote = "President Trump has praised President Tinubu for his leadership.";
+  const search: GroundingResult = {
+    groundingStatus: "checked", groundingSummary: "", evidenceRiskAdjustment: 0,
+    groundingSources: [{ title: "T", url, domain: "statehouse.gov.ng", stance: "contradicts", stanceEvidence: null }],
+    evidenceCandidates: [{
+      sourceUrl: url, domain: "statehouse.gov.ng", publishedAt: null, stance: "contradicts", stanceConfidence: 0.5,
+      evidenceText: null, evidenceStart: null, evidenceEnd: null, relevanceScore: 0.7, provider: "openai",
+    }],
+  };
+  const page = {
+    readPage: async () => ({ ok: true as const, title: "T", text: quote }),
+    judgePages: async () => new Map([[0, { stance: "contradicts" as const, quote }]]),
+  };
+
+  it("drops a label that its own quote does not show", async () => {
+    const result = await checkSourcePages("c", search, { ...page, confirmQuotes: async () => new Set([0]) });
+    expect(result.groundingSources[0]).toMatchObject({ stance: "context", stanceEvidence: null });
+  });
+
+  it("keeps the label when the check agrees or fails", async () => {
+    for (const confirmQuotes of [async () => new Set<number>(), async () => { throw new Error("down"); }]) {
+      const result = await checkSourcePages("c", search, { ...page, confirmQuotes });
+      expect(result.groundingSources[0]).toMatchObject({ stance: "contradicts", stanceEvidence: quote });
+    }
+  });
+
+  it("reads the answers, and ignores missing or odd ones", () => {
+    const quotes = [0, 1, 2, 3].map((id) => ({ id, stance: "contradicts" as const, quote }));
+    const answer = { quotes: [{ id: 0, claimIs: "false" }, { id: 1, claimIs: "undecided" }, { id: 2, claimIs: "true" }, { id: 3, claimIs: "?" }] };
+    expect([...readUnprovenQuotes(answer, quotes)]).toEqual([1, 2]);
+    expect(readUnprovenQuotes(null, quotes).size).toBe(0);
+  });
+
+  it("does not show a label with no sentence behind it once there is a verdict", async () => {
+    const { grounding } = await checkPagesAndJudge("c", search, {
+      readPage: async () => ({ ok: false, reason: "blocked" }),
+      judgePages: async () => new Map(),
+      judgeClaim: async () => refuted(),
+    });
+    expect(grounding.groundingSources[0].stance).toBe("contradicts"); // nothing was judged
+    const judged = await checkPagesAndJudge("c", search, {
+      ...page,
+      judgePages: async () => new Map(),
+      judgeClaim: async () => refuted(sentence("bbc.com", "x")),
+    });
+    expect(judged.grounding.groundingSources[0].stance).toBe("context");
   });
 });
 

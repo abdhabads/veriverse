@@ -177,6 +177,8 @@ const JOURNALISTIC_DOMAINS = new Set([
   "icirnigeria.org",
   "leadership.ng",
   "legit.ng",
+  "supersport.com",
+  "myjoyonline.com",
   // Newsrooms that publish in Hausa. hausa.legit.ng and hausa.leadership.ng are
   // covered by the addresses above, and bbc.com/hausa by bbc.com.
   "voahausa.com",
