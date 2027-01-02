@@ -20,7 +20,12 @@ export const MAX_EXTRACTED_TEXT_LENGTH = 4000;
 // Removed before reading any text - never navigation chrome, form
 // controls, or (most importantly) script/style content, which must never
 // leak into what's presented as "page text."
-const NON_CONTENT_SELECTORS = "script, style, nav, footer, form, noscript, header";
+const NON_CONTENT_SELECTORS = "script, style, nav, footer, form, noscript, header, aside";
+
+// Elements that end a line on screen. Without a break between them, a heading
+// runs into the paragraph after it ("...da HIVWadannan jihohi...").
+const LINE_ELEMENTS =
+  "address, article, blockquote, br, dd, div, dt, figcaption, figure, h1, h2, h3, h4, h5, h6, hr, li, main, ol, p, pre, section, table, td, th, tr, ul";
 
 export type ArticleExtractionResult = {
   title: string | null;
@@ -74,8 +79,19 @@ export function extractArticleContent(
   root.querySelectorAll(NON_CONTENT_SELECTORS).forEach((el) => el.remove());
 
   const contentRoot = findContentRoot(root);
-  const rawText = contentRoot.textContent || "";
-  const normalized = rawText.replace(/\s+/g, " ").trim();
+  // Line breaks in the page's source mean nothing, so they become spaces
+  // first. The ones added here are kept, because they also separate sentences
+  // that have no full stop, such as headings.
+  const BREAK = "\u2028";
+  contentRoot.querySelectorAll(LINE_ELEMENTS).forEach((element) => {
+    element.insertAdjacentHTML("beforebegin", BREAK);
+    element.insertAdjacentHTML("afterend", BREAK);
+  });
+  const normalized = (contentRoot.textContent || "")
+    .split(BREAK)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
   const text =
     normalized.length > maxLength
       ? normalized.slice(0, maxLength)

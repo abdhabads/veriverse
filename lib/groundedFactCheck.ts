@@ -1,7 +1,7 @@
 import { getOpenAIClient } from "@/lib/openai";
 import { normalizeForQuoteMatch, truncateAtSentence } from "@/lib/textUtils";
 import { logEvent } from "@/lib/logger";
-import { matchesDomainOrSuffix } from "@/lib/sourceAuthority";
+import { isSelfPublished, matchesDomainOrSuffix } from "@/lib/sourceAuthority";
 import type { EvidenceCandidate } from "@/lib/evidencePersistence";
 
 export type GroundingSource = {
@@ -107,6 +107,14 @@ obvious. Prefer official bodies, research, recognised fact-checkers and
 established news organisations, including ones from the country the claim is
 about. Prefer ordinary web pages to PDFs. Do not use social media or video
 sites as evidence.
+
+If the claim comes with an English translation, search in both languages: the
+claim's own language for local reporting, and English for official bodies,
+research and fact-checkers. Report your findings in English, but quote each
+source in its own language.
+
+Search for the exact event, product or figure in the claim. A page about a
+different event involving the same people does not support or contradict it.
 `.trim();
 
 const FORMAT_SYSTEM_PROMPT = `
@@ -199,7 +207,10 @@ export async function runGroundedFactCheck(
   options: { blockedDomains?: readonly string[] } = {}
 ): Promise<GroundingResult> {
   const blocked = new Set(options.blockedDomains ?? []);
-  const isAllowed = (url: string) => !matchesDomainOrSuffix(extractDomain(url), blocked);
+  // Social media, blogs and free hosting are left out too: the address says
+  // nothing about who wrote the page.
+  const isAllowed = (url: string) =>
+    !matchesDomainOrSuffix(extractDomain(url), blocked) && !isSelfPublished(extractDomain(url));
   const client = getOpenAIClient();
   const model = process.env.OPENAI_TEXT_MODEL;
 

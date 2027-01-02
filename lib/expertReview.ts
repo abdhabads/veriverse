@@ -1,4 +1,5 @@
 import type { ClaimVerdict } from "@/lib/claimJudge";
+import { mentionsSensitiveHausa } from "@/lib/hausaText";
 
 export type ExpertReviewReason =
   | "Sensitive topic in content"
@@ -86,7 +87,7 @@ export function getExpertReviewReasons(
     "medical",
   ];
 
-  const keywordHit = sensitiveKeywords.some((keyword) => mentions(text, keyword));
+  const keywordHit = sensitiveKeywords.some((keyword) => mentions(text, keyword)) || mentionsSensitiveHausa(text);
   const tagHit = hashtags.some((tag) => sensitiveTags.includes(tag.toLowerCase()));
   const contradictionHit = groundingSources.some(
     (source) => source.stance === "contradicts"
@@ -215,7 +216,7 @@ export function requiresExpertReview(
     "finance",
   ];
 
-  const keywordHit = sensitiveKeywords.some((keyword) => mentions(text, keyword));
+  const keywordHit = sensitiveKeywords.some((keyword) => mentions(text, keyword)) || mentionsSensitiveHausa(text);
   const tagHit = hashtags.some((tag) => sensitiveTags.includes(tag.toLowerCase()));
   const contradictionHit =
     contradictionCount > 0 ||

@@ -7,7 +7,7 @@ on:
       claims:
         description: Which claims to use
         type: choice
-        options: [pilot, new]
+        options: [pilot, new, hausa]
         default: pilot
       limit:
         description: How many claims to test (0 means all of them)

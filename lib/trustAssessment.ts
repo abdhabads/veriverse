@@ -235,13 +235,16 @@ export async function shouldReassess(params: {
     ? await TrustAssessment.findOne({
         claim: claim._id,
         claimAssessmentVersion: claim.currentAssessmentVersion,
-      }).select("assessmentBand judgement")
+      }).select("assessmentBand judgement modelVersion")
     : null;
   if (!stored?.judgement) return hasNewEvidence || (Boolean(stored) && judgement !== null);
 
   // The judge failed or could not settle it this time. That says nothing new
   // about the claim, so an earlier judged answer stands.
   if (!judgement) return false;
+  // Earlier judges could call a claim false because nothing supported it. Their
+  // verdicts do not stand when the current one cannot bear them out.
+  if (stored.modelVersion !== CLAIM_JUDGE_VERSION) return true;
   if (judgement.band === "insufficient_evidence") {
     return hasNewEvidence && stored.assessmentBand === "insufficient_evidence";
   }
@@ -294,6 +297,7 @@ export async function buildAndPersistTrustAssessment(
         quotes: judgement.quotes,
         questions: judgement.questions,
         overruled: judgement.overruled,
+        translation: judgement.translation ?? null,
       },
       modelVersion: judgement ? CLAIM_JUDGE_VERSION : TRUST_ASSESSMENT_MODEL_VERSION,
     });

@@ -134,7 +134,14 @@ export type ClaimExplanation = {
   reasons: ClaimExplanationReason[];
   // Only for a verdict by the claim judge, which wrote the summary.
   quotes?: Array<{ url: string; domain: string; quote: string }>;
+  // How a claim in another language was read.
+  translation?: { language: string; english: string };
 };
+
+// Starts Judgement.overruled when the quotes did not prove the verdict, as
+// opposed to coming from too few or unknown sources. Kept here because this
+// file also runs in the browser, and lib/claimJudge.ts must not.
+export const UNPROVEN = "not shown by its quotes";
 
 const MAX_SHOWN_QUOTES = 4;
 const MAX_SHOWN_QUOTE_LENGTH = 280;
@@ -159,6 +166,7 @@ export function getJudgedExplanation(
     explanation?: string | null;
     overruled?: string | null;
     quotes?: Array<{ url: string; domain?: string | null; quote: string }> | null;
+    translation?: { language?: string | null; english?: string | null } | null;
   },
   claimText: string
 ): ClaimExplanation {
@@ -168,13 +176,17 @@ export function getJudgedExplanation(
   const explanation = (judgement.explanation ?? "")
     .replace(/\s*\[\d+(?:\s*[,\u2013-]\s*\d+)*\]/g, "")
     .trim();
-  const summary = judgement.overruled
+  const summary = judgement.overruled?.startsWith(UNPROVEN)
+    ? "VeriVerse found pages on this topic, but none of them directly shows whether this claim is true or false."
+    : judgement.overruled
     ? "VeriVerse found pages about this claim, but not enough recognised or independent sources to give a verdict."
     : explanation || JUDGED_SUMMARY.insufficient_evidence;
 
+  const { language, english } = judgement.translation ?? {};
   return {
     summary,
     reasons: [],
+    ...(language && english ? { translation: { language, english } } : {}),
     quotes: mostTellingQuotes(
       (judgement.quotes ?? []).filter(({ url }) => /^https?:\/\//i.test(url)),
       `${claimText} ${explanation}`

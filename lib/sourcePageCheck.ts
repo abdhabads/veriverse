@@ -180,13 +180,22 @@ Work through each source in this order:
 - "true": the claim is true.
 - "false": the claim is false, including when the excerpt shows that something
   else is true instead.
-- "not_settled": related, but does not decide it. A report that someone said
+- "not_settled": related, but does not decide it. If the excerpt and the claim
+  could both be true, and the excerpt does not show that the claim is, the answer
+  is not_settled. An excerpt about a different event, product or place does not
+  make the claim false, even if it involves the same people. A report that someone said
   something is not_settled, unless it also gives evidence for or against it.
 - "unrelated": the excerpt does not help.
 
 A reliable page with strong evidence can still show that the claim is false.
 For the claim "The Nile is in South America", a page saying "The Nile flows
 through Egypt" gives "false".
+
+Results in a laboratory or in animals do not show that something cures people:
+that is not_settled. Saying that no remedy of that kind works gives "false".
+
+If the claim comes with an English translation, use it to understand the claim.
+The excerpts can be in either language.
 
 A fact-check article often repeats a false claim before rejecting it. Judge the
 article's own conclusion, not the claim it repeats.

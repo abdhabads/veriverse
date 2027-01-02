@@ -55,6 +55,12 @@ const JudgementSchema = new Schema(
       default: [],
     },
     overruled: { type: String, default: null },
+    // The English reading that the search and checks used, for a claim written
+    // in another language. Shown to people, so they can spot a wrong one.
+    translation: {
+      type: new Schema({ language: String, english: String }, { _id: false }),
+      default: null,
+    },
   },
   { _id: false }
 );

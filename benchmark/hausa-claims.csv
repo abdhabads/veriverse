@@ -1,0 +1,11 @@
+id,claim,label,human_verdict,topic,publisher,published_date,url
+H01,Fiye da 'yan Najeriya miliyan biyu ne ke ɗauke da cutar HIV.,true,TRUE,health,FactCheckHub,2025-04-30,https://factcheckhub.com/are-over-2-million-nigerians-living-with-hiv/
+H02,"Matsakaicin tsawon rayuwa shekaru 84.5 ne a Switzerland, shekaru 54 kuma a Najeriya.",true,TRUE,health,FactCheckHub,2026-01-20,https://factcheckhub.com/how-switzerland-and-nigeria-compare-on-life-expectancy/
+H03,Ƙasar Bangladesh ta ninka kuɗin shigar kowane mutum har sau uku tsakanin shekarar 2010 da 2021.,true,Correct,economy,Africa Check,2022-12-20,https://africacheck.org/fact-checks/reports/fact-checking-claims-nigerian-presidential-hopefuls-arise-tv-town-hall
+H04,"A shekarar 2022, yawan al'ummar Indiya ya kai kusan sau bakwai na yawan al'ummar Najeriya.",true,Mostly Correct,society,Africa Check,2022-12-20,https://africacheck.org/fact-checks/reports/fact-checking-claims-nigerian-presidential-hopefuls-arise-tv-town-hall
+H05,Fiye da 'yan Ghana miliyan 21 ba su iya sayen abinci mai gina jiki ba a shekarar 2024.,true,True,health,Dubawa,2025-08-26,https://ghana.dubawa.org/is-it-true-over-21-million-ghanaians-cannot-afford-a-healthy-diet/
+H06,Hukumar FIFA ta bai wa Najeriya gurbin shiga gasar cin kofin duniya ta 2026.,false,False,sport,Dubawa,2026-04-06,https://dubawa.org/false-fifa-did-not-award-nigeria-qualification-spot-in-world-cup/
+H07,"Shugaban Amurka Donald Trump ya sanya hannu kan ""dokar raba Najeriya"".",false,False,politics,Dubawa,2026-03-06,https://dubawa.org/false-trump-did-not-sign-nigeria-disintegration-bill/
+H08,Dafaffen ganyen gwaiba da lemongrass na warkar da cututtukan da ake ɗauka ta hanyar jima'i.,false,False,health,Dubawa,2026-05-17,https://dubawa.org/false-guava-leaves-lemongrass-do-not-cure-sexually-transmitted-infections/
+H09,"Shan ruwan ɗumi na warkar da hawan jini, farfaɗiya da asma.",false,False,health,Dubawa,2024-05-20,https://dubawa.org/false-warm-water-not-antidote-to-diseases/
+H10,Gwamnatin Tanzania ta ƙara shekarun aure na doka zuwa 30.,false,False,society,Dubawa,2026-05-17,https://dubawa.org/claim-tanzania-government-raised-marriage-age-to-30-false/

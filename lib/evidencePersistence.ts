@@ -59,7 +59,7 @@ function derivePublisherFromDomain(domain: string): string {
 
 // Bump when the way a page is labelled for or against a claim changes in
 // lib/sourcePageCheck.ts, so that older labels can be told apart.
-export const SOURCE_LABEL_VERSION = "source-label-v2";
+export const SOURCE_LABEL_VERSION = "source-label-v3";
 
 type LabelledRow = {
   sourceUrl: string;

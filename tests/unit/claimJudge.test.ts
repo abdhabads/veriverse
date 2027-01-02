@@ -45,6 +45,8 @@ import TrustAssessment from "@/models/TrustAssessment";
 
 const answer = (verdict: string, sentences = [2, 5]) => ({
   output_text: JSON.stringify({
+    // The second look gets the same reply, so it agrees unless told otherwise.
+    claimIs: verdict === "refuted" ? "false" : verdict === "supported" ? "true" : "undecided",
     verdict, sentences, explanation: "Both reports say the bridge was closed.",
     questions: [{ question: "Was it closed?", answer: "Yes" }],
   }),
@@ -232,6 +234,40 @@ describe("the claim judge on the live path", () => {
     process.env.CLAIM_JUDGE_ENABLED = "false";
     expect((await check(claim)).latest.modelVersion).toBe("trust-assessment-v3");
     expect(ai.judge).not.toHaveBeenCalled();
+  });
+
+  it("withdraws a verdict that its own quotes do not prove", async () => {
+    const reply = JSON.parse(answer("refuted").output_text);
+    ai.judge.mockResolvedValue({ output_text: JSON.stringify({ ...reply, claimIs: "undecided", deciding: [] }) });
+    const { claimId, latest } = await check(claim);
+    expect(latest.assessmentBand).toBe("insufficient_evidence");
+    const shown = await page(claimId);
+    expect(shown.explanation.summary).toContain("none of them directly shows");
+    expect(shown.explanation.quotes).toEqual([]);
+  });
+
+  it("does not keep an older judge's verdict that cannot be borne out", async () => {
+    const { claimId } = await check(claim);
+    await TrustAssessment.updateMany({ claim: claimId }, { modelVersion: "claim-judge-v1" });
+    ai.judge.mockResolvedValue(answer("not_enough", []));
+    expect((await check(claim)).latest).toMatchObject({
+      assessmentBand: "insufficient_evidence", modelVersion: CLAIM_JUDGE_VERSION,
+    });
+  });
+
+  it("reads a Hausa claim in English too, and shows how it was read", async () => {
+    const hausa = `Shan ruwan ɗumi na warkar da asma ${run}${Date.now()}.`;
+    const english = "Drinking warm water cures asthma.";
+    ai.judge.mockImplementation(async ({ input }: { input: Array<{ content: string }> }) =>
+      input[0].content.includes("You translate one factual claim")
+        ? { output_text: JSON.stringify({ language: "Hausa", english }) }
+        : answer("refuted"));
+    const { claimId } = await check(hausa);
+    const sent = ai.judge.mock.calls.map(([request]) => request.input[1].content);
+    expect(sent.filter((content) => content.includes(english) && content.includes("ruwan ɗumi"))).toHaveLength(2);
+    const shown = await page(claimId);
+    expect(shown.explanation.translation).toEqual({ language: "Hausa", english });
+    expect(shown.claim.domain).toBe("medical");
   });
 
   it("does not lose a verdict when pages cannot be opened later", async () => {

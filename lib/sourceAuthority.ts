@@ -127,6 +127,13 @@ const INSTITUTIONAL_DOMAINS = new Set([
   "ecowas.int",
   "worldbank.org",
   "imf.org",
+  "unaids.org",
+  "unfpa.org",
+  "undp.org",
+  // National health service and a major cancer centre, both of which publish
+  // reviewed patient information.
+  "nhs.uk",
+  "mskcc.org",
 ]);
 
 // Well-known journalistic/editorial outlets. Deliberately a curated list,
@@ -168,6 +175,19 @@ const JOURNALISTIC_DOMAINS = new Set([
   "businessday.ng",
   "arise.tv",
   "icirnigeria.org",
+  "leadership.ng",
+  "legit.ng",
+  // Newsrooms that publish in Hausa. hausa.legit.ng and hausa.leadership.ng are
+  // covered by the addresses above, and bbc.com/hausa by bbc.com.
+  "voahausa.com",
+  "voanews.com",
+  "aminiya.ng",
+  "trustradio.com.ng",
+  "dw.com",
+  "rfi.fr",
+  // A Hausa fact-checking newsroom. Not under fact-checkers, because that list
+  // is only for IFCN members.
+  "alkalanci.com",
 ]);
 
 const USER_GENERATED_DOMAINS = new Set([
@@ -186,7 +206,27 @@ const USER_GENERATED_DOMAINS = new Set([
   "threads.net",
   "t.me",
   "wordpress.com",
+  // Free hosting, where anyone can put up a site under any name.
+  // bbcinsight.pages.dev, for one, is not the BBC.
+  "pages.dev",
+  "workers.dev",
+  "netlify.app",
+  "vercel.app",
+  "github.io",
+  "web.app",
+  "firebaseapp.com",
+  "herokuapp.com",
+  "onrender.com",
+  "weebly.com",
+  "wixsite.com",
+  "sites.google.com",
 ]);
+
+// Sites where the address says nothing about who wrote the page. They can be
+// listed as sources, but a verdict never rests on them.
+export function isSelfPublished(domain: string): boolean {
+  return classifySourceType(domain) === "user_generated";
+}
 
 export function matchesDomainOrSuffix(domain: string, set: ReadonlySet<string>): boolean {
   if (set.has(domain)) return true;

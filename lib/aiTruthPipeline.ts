@@ -45,10 +45,11 @@ export type FullTruthPipelineResult = {
   claimVerdict?: ClaimVerdict | null;
 };
 
-export const TRUTH_PIPELINE_CACHE_VERSION = "25";
+export const TRUTH_PIPELINE_CACHE_VERSION = "26";
 import { screenContentWithAI, AiScreeningResult } from "@/lib/aiModeration";
 import { runGroundedFactCheck } from "@/lib/groundedFactCheck";
 import { checkSourcePages } from "@/lib/sourcePageCheck";
+import { claimForChecking, translateClaim } from "@/lib/claimLanguage";
 import { checkPagesAndJudge, isClaimJudgeEnabled, NO_READABLE_PAGES, type ClaimVerdict } from "@/lib/claimJudge";
 import { runTavilyGrounding } from "@/lib/tavilyGrounding";
 import { runInternalGrounding } from "@/lib/internalGrounding";
@@ -271,11 +272,16 @@ export async function evaluateContentTruthPipeline(
     }
   }
 
+  // The claim's identity above stays in the words people used. Only the search
+  // and the checks below also get the English reading.
+  const translation = aiDisabled || skipGrounding ? null : await translateClaim(groundingQuery);
+  const checkedText = claimForChecking(groundingQuery, translation);
+
   const [searchGrounding, internalGrounding] = await Promise.all([
     aiDisabled || skipGrounding
       ? Promise.resolve(emptyWebGrounding())
       : withRetry(
-          () => withTimeout(runGroundedFactCheck(groundingQuery), 25_000, "Web grounding"),
+          () => withTimeout(runGroundedFactCheck(checkedText), 25_000, "Web grounding"),
           { maxAttempts: 2, baseDelayMs: 1_000, label: "Web grounding" }
         ).catch(async (error) => {
           if (failOpen) {
@@ -284,7 +290,8 @@ export async function evaluateContentTruthPipeline(
             if (tavilyKey) {
               try {
                 console.warn("OpenAI grounding failed, trying Tavily fallback:", error?.message ?? error);
-                return await runTavilyGrounding(groundingQuery);
+                // It only knows English words.
+                return await runTavilyGrounding(translation?.english ?? groundingQuery);
               } catch (tavilyError) {
                 console.warn("Tavily fallback also failed, using neutral grounding:", tavilyError);
               }
@@ -314,15 +321,15 @@ export async function evaluateContentTruthPipeline(
     searchGrounding.groundingStatus === "not_checked"
       ? { grounding: searchGrounding, judgement: null }
       : isClaimJudgeEnabled()
-        ? await checkPagesAndJudge(groundingQuery, searchGrounding)
-        : { grounding: await checkSourcePages(groundingQuery, searchGrounding), judgement: null };
+        ? await checkPagesAndJudge(checkedText, searchGrounding)
+        : { grounding: await checkSourcePages(checkedText, searchGrounding), judgement: null };
   const webGrounding = checkedGrounding.grounding;
   // One bad moment for the websites must not wipe out what is already known
   // about a claim.
   const judgement =
     checkedGrounding.judgement === NO_READABLE_PAGES && !claimWasNewlyCreated
       ? null
-      : checkedGrounding.judgement;
+      : checkedGrounding.judgement && { ...checkedGrounding.judgement, translation };
 
   const groundingMetrics = summarizeGroundingSources(webGrounding.groundingSources);
   const normalizedGroundingStatus = normalizeGroundingStatus({

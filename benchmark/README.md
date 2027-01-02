@@ -23,6 +23,8 @@ The judge replaced source scoring after this test on the 44 new claims, 23 Decem
 
 The run was split when credit ran out: N01 to N23 from the first part, N24 to N44 from the second. A few judge answers in the hard test mention fact-checks, so that score may be slightly generous.
 
+**These figures are for version 1 of the judge.** Version 2 has not been measured yet. It takes a second look at every clear verdict and withdraws it when its own quotes do not prove it, so expect fewer wrong answers and more "no answer". It also reads a claim in another language in English, and searches in both.
+
 ## How verdicts are compared
 
 | VeriVerse says | Counts as |
@@ -41,6 +43,8 @@ Human labels are `true` (True, Mostly True, Correct, Mostly Correct), `false` (F
 **The pilot is for fixing the test and the system. Do not publish its score as VeriVerse's accuracy.** The published figure must come from separate claims that were never used to adjust anything.
 
 `new-claims.csv` has 44 claims for comparing methods fairly: 20 true, 20 false, 4 mixed, from Africa Check, FactCheckHub, Dubawa and PesaCheck. **Do not adjust the system to fit them.** Once their results have been used to change anything, they count as pilot claims and a fresh set is needed. Where only the month of publication was known, only the month is given.
+
+`hausa-claims.csv` has 10 of the pilot claims in Hausa: 5 true, 5 false. Compare its score with the same claims in English. Like the pilot, it is for fixing things, not for publishing. On 2 January 2027 six of them were checked by hand on the live site. All six verdicts were right, but the quotes properly showed only one, so **a right verdict is not enough: read the quotes too.**
 
 Some labels can be disputed. In the pilot, P02 (budget deficit) was rated true, but the official pages VeriVerse found give different figures. Labels stay as published, so a "wrong" answer is a reason to look, not proof of a mistake.
 

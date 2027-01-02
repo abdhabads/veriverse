@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { hausaDomain } from "@/lib/hausaText";
 
 // Deterministic claim identity/normalization. Deliberately NOT an LLM call -
 // Phase 3's instruction is explicit that an LLM must not be the authoritative
@@ -181,7 +182,7 @@ export function classifyClaimDomain(text: string): ClaimDomain {
   for (const [domain, pattern] of DOMAIN_KEYWORDS) {
     if (pattern.test(text)) return domain;
   }
-  return "general";
+  return hausaDomain(text) ?? "general";
 }
 
 export function computeClaimIdentity(rawText: string): ClaimIdentity {

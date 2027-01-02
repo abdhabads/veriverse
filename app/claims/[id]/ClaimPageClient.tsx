@@ -282,6 +282,12 @@ export default function ClaimPageClient({ id }: { id: string }) {
             <div className="vv-card p-5 mb-6" data-testid="claim-explanation">
               <h3 className="vv-section-title mb-3">Why this assessment</h3>
               <p className="mb-3 text-sm leading-6 text-veriverse-dark/80">{data.explanation.summary}</p>
+              {data.explanation.translation && (
+                <p className="mb-3 text-xs leading-5 text-slate-600" data-testid="claim-translation">
+                  Translated from {data.explanation.translation.language} to search more sources:{" "}
+                  &ldquo;{data.explanation.translation.english}&rdquo;
+                </p>
+              )}
               {data.explanation.reasons.length > 0 && (
                 <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-600">
                   {data.explanation.reasons.map((reason, index) => (

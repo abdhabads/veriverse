@@ -5,6 +5,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { checkPagesAndJudge, NO_READABLE_PAGES } from "@/lib/claimJudge";
+import { claimForChecking, translateClaim } from "@/lib/claimLanguage";
 import { extractJurisdiction, extractTemporalScope } from "@/lib/claimNormalization";
 import { runGroundedFactCheck } from "@/lib/groundedFactCheck";
 import { hashContent } from "@/lib/hash";
@@ -53,6 +54,8 @@ const OTHER_FACT_CHECKERS = [
   "projectfactchecknigeria.org",
   "factcrescendo.com",
   "aap.com.au",
+  "alkalanci.com",
+  "cddfactcheck.org",
 ];
 
 function blockedDomainsFor(claim: BenchmarkClaim): string[] {
@@ -64,10 +67,11 @@ async function checkClaim(claim: BenchmarkClaim, mode: Mode): Promise<ClaimResul
   const started = Date.now();
   const seconds = () => (Date.now() - started) / 1000;
   try {
+    const checkedText = claimForChecking(claim.claim, await translateClaim(claim.claim));
     const search = await withRetry(
       () =>
         withTimeout(
-          runGroundedFactCheck(claim.claim, {
+          runGroundedFactCheck(checkedText, {
             blockedDomains: mode === "blocked" ? blockedDomainsFor(claim) : [],
           }),
           SEARCH_TIMEOUT_MS,
@@ -75,7 +79,7 @@ async function checkClaim(claim: BenchmarkClaim, mode: Mode): Promise<ClaimResul
         ),
       { maxAttempts: 2, baseDelayMs: 2_000, label: `${claim.id} search` }
     );
-    const { grounding: checked, judgement, error: judgeError } = await checkPagesAndJudge(claim.claim, search);
+    const { grounding: checked, judgement, error: judgeError } = await checkPagesAndJudge(checkedText, search);
     const grounding = mode === "blocked" ? keepConfirmed(checked) : checked;
 
     // The same steps the site takes between finding evidence and a verdict,
